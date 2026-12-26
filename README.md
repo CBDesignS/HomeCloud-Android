@@ -2,7 +2,7 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**Version 0.1.1 (build 2) — interface preview.** Open **Explore demo** to try Home, Backups, Activity Log and Settings. Tap **Backup Now · Demo** to watch simulated progress and see the result appear in the log. Use **Exit demo** to return to the unpaired dashboard.
+**Version 0.1.2 (build 3) — interface preview.** Open **Explore demo** to try Home, Backups, Activity Log and Settings. Tap **Backup Now · Demo** to watch simulated progress and see the result appear in the log. Use **Exit demo** to return to the unpaired dashboard.
 
 The preview remembers your theme and demo preference. It uses fictional data and cannot connect to a server, scan QR codes or read your media. The rest of this document describes the intended backup behaviour.
 
@@ -19,6 +19,18 @@ Keep the release package ID `com.cbdesigns.homecloud` and the same signing key. 
 On the signing PC, set `ANDROID_HOME` to the SDK directory and run `./release.ps1` from PowerShell. The script builds the release, checks the package and version, signs locally and checks the certificate fingerprint before publishing the APK under `app/build/outputs/apk/release/`. A Gradle release build on its own is unsigned.
 
 The script expects the HomeCloud alias in `HomeCloud-Android.jks` and a Windows user-protected `password.dpapi` under `%LOCALAPPDATA%\CBDesignS\HomeCloud-Signing`. The fingerprint used to verify releases is public. Keep the private key, recovery material and passwords outside Git. Back up the keystore offline and keep its password separately in a password manager. A Windows-protected password file alone cannot restore access on another PC.
+
+### GitHub Actions and local signing
+
+Push to `development` or push a matching version tag such as `v0.1.2`. The [Android workflow](https://github.com/CBDesignS/HomeCloud-Android/actions) builds an unsigned release with Java 21 and the Gradle wrapper. It checks the package ID, version and ZIP alignment. The unsigned APK is available as an artifact for 14 days. No release credentials are needed on GitHub.
+
+Review the source commit and run result before signing. Download the artifact ZIP and copy the **APK SHA-256** from the build summary. On the signing PC, use the matching version of this project and run the following command with the ZIP path and hash substituted.
+
+```powershell
+./release.ps1 -ArtifactZip "path/to/artifact.zip" -ApkSha256 "APK_SHA256_FROM_SUMMARY"
+```
+
+The script checks the APK inside the archive, verifies its package and version against local settings, signs it and validates the certificate. Install or distribute only the verified `HomeCloud-Android-<version>.apk` in `build/signed/`. Publishing is manual. Running the script without an artifact still builds locally.
 
 ### Preview checks
 
