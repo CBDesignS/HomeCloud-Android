@@ -7,3 +7,11 @@ local.properties
 *.jks
 *.keystore
 *.iml
+*.dpapi
+*.p12
+*.pfx
+*.pem
+*.key
+*.idsig
+keystore.properties
+signing.properties

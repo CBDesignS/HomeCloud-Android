@@ -120,7 +120,7 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
                                         Switch(demo, { progress = 0; setDemo(it) })
                                     }
                                 }
-                                Note("HomeCloud 0.1.0  •  Interface preview\nNo server connection or access to your files.")
+                                Note("HomeCloud ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})  •  Interface preview\nNo server connection or access to your files.")
                             }
                             !demo -> {
                                 if (tab == 0) Hero("Not paired", "Connect a server to get started.", "OFFLINE")

@@ -4,6 +4,9 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.compose' version '2.1.20'
 }
 
+def releaseVersion = new Properties()
+rootProject.file('version.properties').withInputStream { releaseVersion.load(it) }
+
 android {
     namespace 'com.cbdesigns.homecloud'
     compileSdk 35
@@ -11,10 +14,16 @@ android {
         applicationId 'com.cbdesigns.homecloud'
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName '0.1.0'
+        versionCode releaseVersion.getProperty('versionCode').toInteger()
+        versionName releaseVersion.getProperty('versionName')
     }
-    buildFeatures { compose true }
+    buildTypes {
+        debug { applicationIdSuffix '.debug' }
+    }
+    buildFeatures {
+        compose true
+        buildConfig true
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

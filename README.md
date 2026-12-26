@@ -2,13 +2,23 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**Version 0.1.0 — interface preview.** Open **Explore demo** to try Home, Backups, Activity Log and Settings. Tap **Backup Now · Demo** to watch simulated progress and see the result appear in the log. Use **Exit demo** to return to the unpaired dashboard.
+**Version 0.1.1 (build 2) — interface preview.** Open **Explore demo** to try Home, Backups, Activity Log and Settings. Tap **Backup Now · Demo** to watch simulated progress and see the result appear in the log. Use **Exit demo** to return to the unpaired dashboard.
 
 The preview remembers your theme and demo preference. It uses fictional data and cannot connect to a server, scan QR codes or read your media. The rest of this document describes the intended backup behaviour.
 
 ## Build the preview
 
 Open the project in Android Studio with Android SDK 35, Build Tools 35.0.0, Gradle 8.11.1 and JDK 17 or 21. Run the app module or run `gradle :app:assembleDebug` from the project root. The locally signed debug package appears at `app/build/outputs/apk/debug/app-debug.apk`. Install on Android 8.0 or later.
+
+### Signed builds and updates
+
+Install the signed release APK for normal use. Version 0.1.0 used a debug certificate with the release package name. If installed, uninstall that preview once before installing 0.1.1. This clears local demo settings. Later debug builds use `com.cbdesigns.homecloud.debug` so they can coexist with the signed app.
+
+Keep the release package ID `com.cbdesigns.homecloud` and the same signing key. Before each distribution, update `version.properties`. Increase the integer `versionCode` for every new APK version and set the user-visible `versionName` to major.minor.patch. Rebuilding the same source does not increment the version. Settings displays both values.
+
+On the signing PC, set `ANDROID_HOME` to the SDK directory and run `./release.ps1` from PowerShell. The script builds the release, checks the package and version, signs locally and checks the certificate fingerprint before publishing the APK under `app/build/outputs/apk/release/`. A Gradle release build on its own is unsigned.
+
+The script expects the HomeCloud alias in `HomeCloud-Android.jks` and a Windows user-protected `password.dpapi` under `%LOCALAPPDATA%\CBDesignS\HomeCloud-Signing`. The fingerprint used to verify releases is public. Keep the private key, recovery material and passwords outside Git. Back up the keystore offline and keep its password separately in a password manager. A Windows-protected password file alone cannot restore access on another PC.
 
 ### Preview checks
 
