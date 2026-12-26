@@ -1,0 +1,105 @@
+# HomeCloud Android
+
+HomeCloud Android is the planned companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
+
+**Project status — planning.** The Docker server supports QR pairing, destination permissions and uploads. This repository describes the Android app we plan to build. There is no Android build to install yet.
+
+The first version will work over HTTPS on your local network. No subscription, adverts, external account or third-party cloud storage will be required. You choose the phone folders and the server destinations. No device model, network address, port or storage path is hardcoded.
+
+## How backup works
+
+HomeCloud is a **one-way backup** from phone to server. It does not mirror deletions or automatically restore files.
+
+| What happens | Expected result |
+| --- | --- |
+| You take a new photo | The next eligible backup sends it to the chosen destination. |
+| A file with the same name already exists there | Skip it, even if its contents differ. Never overwrite it or add a numbered suffix. |
+| You delete a backed-up photo from your phone | The server copy stays. HomeCloud leaves the phone copy deleted. |
+| You delete or move a backed-up photo on the server | The next incremental backup leaves it alone. |
+| A transfer fails | Keep the previous successful backup time and retry outstanding files. |
+| Nothing has changed | No files are uploaded. |
+
+Keep the exact filename, capitalisation, extension, original bytes and embedded metadata. Send the original modification time when available. A photo found on the phone should be easy to find by the same name on a computer.
+
+**Choose separate destinations if two source folders reuse filenames.** Duplicate checks use the destination filename alone. An edited file with the same name will be skipped. No photo database or content-hash catalogue is needed.
+
+## First connection
+
+1. In the Docker dashboard, open **Storage Settings** and configure the destinations you want to make available.
+2. Open **Devices**, add a phone and give it a recognisable name. All destinations are selected by default. Untick any the phone should not use.
+3. Open the Android app, choose **Scan QR Code** and scan the device pairing QR shown on the dashboard. Each phone gets its own single-use code, valid for five minutes.
+4. The app reads the HTTPS address and port, checks the server certificate against the fingerprint in the QR and exchanges the code for a device credential. If the fingerprint differs, the app stops before sending the code.
+5. The app stores the credential securely on the phone and retrieves only permitted destination names and IDs. The phone never needs the dashboard administrator password.
+
+Several phones can use the same destinations. Each has independent permissions and backup progress. Removing a device on the server revokes its access. Pairing QR codes, credentials and personal media must stay out of Git.
+
+## Set up a backup rule
+
+A rule connects **one phone folder and a file selection** to **one server destination**. Docker manages physical paths and permissions. Android chooses what to send.
+
+Choose a rule name, browse to a phone folder, select file types and pick a destination from the server list. Choose whether automatic backup is enabled for that rule.
+
+| Example rule | Phone folder | Include | Server destination |
+| --- | --- | --- | --- |
+| Camera roll | DCIM/Camera | Photos and videos | Camera Roll |
+| Screenshots | Pictures/Screenshots | Photos | Screenshots |
+| Downloads | Download | All accessible files | Mobile Files |
+| Music | Music | Audio | Music |
+
+To separate camera photos and videos, create two rules for the same source with different filters and destinations. Android folder access depends on the permissions granted by the user.
+
+### First backup
+
+- **All existing files** checks every eligible file and uploads missing names. Use this when the server already contains part of the collection.
+- **New files from today** starts with today's files.
+- **From a selected date** includes eligible files from that date onwards.
+
+### Later backups
+
+Each rule on each phone has its own last successful backup time. The app records a cutoff before scanning and selects new media since the previous successful cutoff. Files taken during a run remain eligible for the next one. The server saves progress only when the batch is confirmed.
+
+A new rule or newly paired device starts its own history. Choosing all existing files again can resend older files that were deliberately removed from the server.
+
+## App layout
+
+The app will use the same colours and simple controls as the Docker dashboard, with light, dark and system themes.
+
+| Screen | What you'll find |
+| --- | --- |
+| **Home** | Server name, connection status, last successful backup, pending file count and **Backup Now**. During a transfer, show the current filename, progress, remaining files and speed. |
+| **Backups** | View, add and edit rules. See which phone folders feed each destination and enable automatic backup per rule. |
+| **Activity Log** | See uploads, skipped files, completed backups, failures and retries. Include timestamps, file counts and transfer totals. |
+| **Settings** | Test the connection, pair again, adjust scheduling and notifications, choose a theme, manage local log retention and view app information. |
+
+Home, Backups and Activity Log form the main navigation. Settings opens from the gear icon on Home.
+
+## Automatic backup and battery use
+
+Manual backup comes first. Scheduled backups will use Android WorkManager to check for new files periodically. The app should sleep between checks, avoid continuous folder monitoring and leave no permanent server connection open.
+
+Proposed starting settings are Wi-Fi only, hourly checks, battery above 20%, charging optional and backup on app opening disabled. Users can change these preferences and control progress, success and failure notifications. Android may delay background work to conserve power. If the server is unreachable, the app should report that and retry later without losing progress.
+
+## Development plan
+
+Build a native Android app with Kotlin and Jetpack Compose. Use the `development` branch for work in progress and test each stage on a physical phone.
+
+1. Establish the project, branding, navigation and dashboard.
+2. Implement QR scanning, certificate verification and secure device pairing.
+3. Fetch permitted destinations and handle changed or revoked access.
+4. Add phone folder selection, file filters and backup rules.
+5. Upload sample files manually and show progress.
+6. Test duplicate names, interrupted transfers, retries and independent backup times.
+7. Add scheduled backups, notifications and the Activity Log.
+8. Measure battery use and test reliability over several days.
+
+Remote access and photo browsing are future features. The first milestone is a reliable local backup.
+
+### Server integration
+
+Follow the [HomeCloud Docker development README](https://github.com/CBDesignS/HomeCloud-Docker/blob/development/README.md) for the API contract. Use stable destination IDs so changing a display name does not break a rule. If a destination is removed or permission is withdrawn, pause that rule and ask the user to choose again.
+
+Use the paired device credential for authenticated requests under `/api/v1`. Read checkpoints from `/device`, check names with `/files/check`, upload missing files through `/files/upload` and confirm with `/backup/complete`. Process one batch per phone at a time, with up to 500 filenames per batch. Never advance past unconfirmed files, including files sharing a timestamp across batches.
+
+## Licence
+
+[MIT](LICENSE)
