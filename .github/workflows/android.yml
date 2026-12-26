@@ -1,0 +1,46 @@
+name: HomeCloud Android
+on:
+  push:
+    branches: [development]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build unsigned release
+        run: bash gradlew --no-daemon :app:assembleRelease
+      - name: Check package, version and alignment
+        id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^versionName=//p' version.properties)
+          code=$(sed -n 's/^versionCode=//p' version.properties)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$code" =~ ^[1-9][0-9]*$ ]]
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then [[ "$GITHUB_REF_NAME" == "v$version" ]]; fi
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          cd app/build/outputs/apk/release
+          "$tools/aapt2" dump badging app-release-unsigned.apk > badging.txt
+          grep -F "package: name='com.cbdesigns.homecloud' versionCode='$code' versionName='$version'" badging.txt
+          "$tools/zipalign" -c -P 16 4 app-release-unsigned.apk
+          sha256sum app-release-unsigned.apk | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "name=HomeCloud-$version-$code-unsigned" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.check.outputs.name }}
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 14
