@@ -1,8 +1,24 @@
 # HomeCloud Android
 
-HomeCloud Android is the planned companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
+HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**Project status — planning.** The Docker server supports QR pairing, destination permissions and uploads. This repository describes the Android app we plan to build. There is no Android build to install yet.
+**Version 0.1.0 — interface preview.** Open **Explore demo** to try Home, Backups, Activity Log and Settings. Tap **Backup Now · Demo** to watch simulated progress and see the result appear in the log. Use **Exit demo** to return to the unpaired dashboard.
+
+The preview remembers your theme and demo preference. It uses fictional data and cannot connect to a server, scan QR codes or read your media. The rest of this document describes the intended backup behaviour.
+
+## Build the preview
+
+Open the project in Android Studio with Android SDK 35, Build Tools 35.0.0, Gradle 8.11.1 and JDK 17 or 21. Run the app module or run `gradle :app:assembleDebug` from the project root. The locally signed debug package appears at `app/build/outputs/apk/debug/app-debug.apk`. Install on Android 8.0 or later.
+
+### Preview checks
+
+- Open the unpaired dashboard. Switch tabs and return with Android Back.
+- Enter demo mode. Open Manage and try both automatic backup switches.
+- Start a simulated backup and switch to Activity Log during the transfer. Check that the result appears after three files.
+- Try System, Light and Dark in Settings, then reopen the app and check the preference.
+- Exit demo mode and confirm that no sample folders appear in the unpaired view.
+
+## Planned features
 
 The first version will work over HTTPS on your local network. No subscription, adverts, external account or third-party cloud storage will be required. You choose the phone folders and the server destinations. No device model, network address, port or storage path is hardcoded.
 
