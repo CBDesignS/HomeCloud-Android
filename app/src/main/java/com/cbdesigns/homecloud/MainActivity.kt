@@ -30,6 +30,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val prefs = getSharedPreferences("preview", MODE_PRIVATE)
         val pairing = ViewModelProvider(this)[Pairing::class.java]
+        pairing.schedule.restoreIfNeeded()
         setContent {
             var theme by remember { mutableIntStateOf(prefs.getInt("theme", 0)) }
             var demo by remember { mutableStateOf(prefs.getBoolean("demo", false)) }
@@ -86,14 +87,14 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
         if (pairing != null) {
             Review(pairing.manual)
             val view = androidx.compose.ui.platform.LocalView.current
-            DisposableEffect(pairing.manual.running, view) {
+            DisposableEffect(pairing.manual.running, pairing.manual.automatic, view) {
                 val original = view.keepScreenOn
-                if (pairing.manual.running) view.keepScreenOn = true
+                if (pairing.manual.running && !pairing.manual.automatic) view.keepScreenOn = true
                 onDispose { view.keepScreenOn = original }
             }
         }
         val destination = pairing?.folders?.find { it.id == opened }
-        if (destination != null && pairing != null) {
+        if (destination != null) {
             val client = remember(destination.id) { pairing.browser() }
             Library(destination, client) { opened = null }
             return@MaterialTheme
@@ -125,6 +126,7 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
                         }
                         when {
                             settings -> {
+                                if (!demo && pairing?.paired == true) AutomationSettings(pairing)
                                 Heading("Appearance")
                                 Panel {
                                     listOf("System", "Light", "Dark").forEachIndexed { i, name ->
@@ -141,7 +143,7 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
                                         Switch(demo, { progress = 0; setDemo(it) }, enabled = pairing?.manual?.running != true)
                                     }
                                 }
-                                Note("HomeCloud ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})  •  File browser")
+                                Note("HomeCloud ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})  •  Automatic backups")
                             }
                             !demo -> {
                                 if (tab == 0 && pairing != null) Connection(pairing, setDemo) { opened = it }
@@ -240,8 +242,9 @@ private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit, open: (String
             folders != null -> "CONNECTED  /  HTTPS"
             else -> "PAIRED  /  OFFLINE"
         })
+        if (folders != null || state.manual.running) ManualPanel(state)
+        AutoStatus(state)
         if (folders != null) {
-            ManualPanel(state)
             Heading("Destinations (${folders.size})")
             Panel {
                 if (folders.isEmpty()) Item(Mark.Folder, "No destinations", "Check device permissions on the NAS.")

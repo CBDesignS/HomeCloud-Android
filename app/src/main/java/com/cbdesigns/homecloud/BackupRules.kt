@@ -56,7 +56,9 @@ fun BackupRules(state: Pairing) {
     Button({ editing = "new" }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = choices.isNotEmpty()) {
         Text("+  Add backup rule")
     }
-    Note("Backup Now on Home includes every rule. Automatic scheduling is planned. Only files directly inside the selected folder are included.")
+    Note("Backup Now on Home includes every rule. Only files directly inside each folder are included.")
+    if (!state.schedule.options.enabled) Note("Automatic backups are off in Settings.")
+    if (state.manual.message.isNotEmpty()) Note(state.manual.message)
     store.items.forEach { rule ->
         val dest = choices.find { it.id == rule.destination }
         val readable = store.readable(rule.tree)
@@ -73,7 +75,10 @@ fun BackupRules(state: Pairing) {
                 if (issue != null) Text(issue, color = MaterialTheme.colorScheme.error)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Automatic backup", Modifier.weight(1f))
-                    Switch(rule.automatic, { store.save(rule.copy(automatic = it)) }, enabled = issue == null)
+                    Switch(rule.automatic, { store.save(rule.copy(automatic = it)) }, enabled = rule.automatic || issue == null)
+                }
+                OutlinedButton({ state.backup(rule) }, Modifier.fillMaxWidth(), enabled = issue == null) {
+                    Text("Back up this rule")
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton({ editing = rule.id }, enabled = choices.isNotEmpty()) { Text("Edit") }
@@ -89,12 +94,13 @@ fun BackupRules(state: Pairing) {
             dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } })
     }
     editing?.let { id ->
-        RuleEditor(store.items.find { it.id == id }, choices, store) { editing = null }
+        RuleEditor(store.items.find { it.id == id }, choices, store, state.schedule.options.enabled,
+            { state.backup(it) }) { editing = null }
     }
 }
 
 @Composable
-private fun Choice(title: String, value: String, options: List<String>, pick: (Int) -> Unit) {
+internal fun Choice(title: String, value: String, options: List<String>, pick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Column {
         Note(title)
@@ -111,7 +117,8 @@ private fun Choice(title: String, value: String, options: List<String>, pick: (I
 }
 
 @Composable
-private fun RuleEditor(original: Rule?, choices: List<Destination>, store: RuleStore, close: () -> Unit) {
+private fun RuleEditor(original: Rule?, choices: List<Destination>, store: RuleStore, enabled: Boolean,
+    run: (Rule) -> Unit, close: () -> Unit) {
     val context = LocalContext.current
     val zone = ZoneId.systemDefault()
     var name by rememberSaveable { mutableStateOf(original?.name.orEmpty()) }
@@ -130,6 +137,24 @@ private fun RuleEditor(original: Rule?, choices: List<Destination>, store: RuleS
         }
     }
     val dest = choices.find { it.id == target }
+    fun save(startNow: Boolean) {
+        error = when {
+            name.isBlank() -> "Enter a rule name."
+            tree.isBlank() -> "Choose a phone folder."
+            dest == null -> "Choose a NAS destination."
+            mode == custom && since == 0L -> "Choose a date and time."
+            else -> {
+                val rule = (original ?: Rule()).copy(name = name.trim(), tree = tree, filter = filter,
+                    destination = dest.id, label = dest.label, start = mode, since = since, automatic = auto)
+                val index = original?.let { store.items.indexOf(it) } ?: store.items.size
+                if (store.save(rule)) {
+                    close()
+                    if (startNow) run(store.items[index])
+                    null
+                } else "Select the phone folder again to grant read access."
+            }
+        }
+    }
     val types = listOf("Photos and videos", "Photos", "Videos", "Audio", "All accessible files")
     val modes = listOf(all, today, custom)
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -167,24 +192,15 @@ private fun RuleEditor(original: Rule?, choices: List<Destination>, store: RuleS
                         Text("Automatic backup", Modifier.weight(1f))
                         Switch(auto, { auto = it })
                     }
-                    Note("Scheduling is planned. Changing folder, filter, destination or start time starts a new backup history.")
+                    Note(if (enabled) "Automatic rules can upload over Wi-Fi without asking again."
+                        else "Enable automatic backups in Settings to run this rule on Wi-Fi.")
+                    Note("Changing folder, filter, destination or start time starts a new backup history.")
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                OutlinedButton({ save(true) }, Modifier.fillMaxWidth()) { Text("Save & run this rule") }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(close) { Text("Cancel") }
-                    Button({
-                        error = when {
-                            name.isBlank() -> "Enter a rule name."
-                            tree.isBlank() -> "Choose a phone folder."
-                            dest == null -> "Choose a NAS destination."
-                            mode == custom && since == 0L -> "Choose a date and time."
-                            else -> {
-                                val rule = (original ?: Rule()).copy(name = name.trim(), tree = tree, filter = filter,
-                                    destination = dest.id, label = dest.label, start = mode, since = since, automatic = auto)
-                                if (store.save(rule)) { close(); null } else "Select the phone folder again to grant read access."
-                            }
-                        }
-                    }) { Text("Save rule") }
+                    Button({ save(false) }) { Text("Save rule") }
                 }
             }
         }

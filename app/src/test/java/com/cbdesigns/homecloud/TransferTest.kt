@@ -8,6 +8,20 @@ import org.junit.Test
 import java.io.File
 
 class TransferTest {
+    @Test fun scheduleOnlyIncludesOptedInRules() {
+        val selected = Rule(name = "Photos", automatic = true)
+        val others = listOf(Rule(name = "Private"), selected, Rule(name = "Music"))
+        assertTrue(automaticRules(Options(), others).isEmpty())
+        assertEquals(listOf(selected), automaticRules(Options(enabled = true), others))
+        assertTrue(automaticRules(Options(enabled = true), emptyList()).isEmpty())
+    }
+
+    @Test fun dailyCheckRollsOverAfterTarget() {
+        val now = java.time.LocalDateTime.of(2026, 12, 31, 19, 30)
+        assertEquals(30 * 60000L, dailyDelay(now, 1200))
+        assertEquals(23 * 3600000L, dailyDelay(now, 1110))
+        assertEquals(0L, dailyDelay(now, 1170))
+    }
     @Test fun filters() {
         assertTrue(accepts("Photos", "image/jpeg"))
         assertFalse(accepts("Photos", "video/mp4"))

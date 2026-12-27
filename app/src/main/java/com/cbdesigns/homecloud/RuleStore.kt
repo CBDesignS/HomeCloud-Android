@@ -31,7 +31,7 @@ data class Rule(
     }
 }
 
-class RuleStore(context: Context, private val prefs: SharedPreferences) {
+class RuleStore(context: Context, private val prefs: SharedPreferences, private val changed: () -> Unit = {}) {
     private val resolver = context.contentResolver
     var items by mutableStateOf(JSONArray(prefs.getString("rules", "[]")!!).let { array ->
         List(array.length()) { Rule.read(array.getJSONObject(it)) }
@@ -46,6 +46,7 @@ class RuleStore(context: Context, private val prefs: SharedPreferences) {
         val previous = items
         items = next
         prefs.edit().putString("rules", JSONArray(next.map { it.json() }).toString()).apply()
+        if (previous.filter { it.automatic } != next.filter { it.automatic }) changed()
         // A camera folder can feed multiple destinations with different filters.
         for (tree in previous.map { it.tree }.distinct()) {
             if (next.none { it.tree == tree }) runCatching {

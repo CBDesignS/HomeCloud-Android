@@ -33,7 +33,7 @@ class Manual(private val app: Application, private val prefs: SharedPreferences)
         message = ""
     }
 
-    private fun record(text: String, success: Boolean = false) {
+    internal fun record(text: String, success: Boolean = false) {
         val time = LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMM yyyy • HH:mm"))
         log = (listOf("$time\n$text") + log).take(40)
         val edit = prefs.edit().putString("activity", JSONArray(log).toString())
@@ -49,8 +49,10 @@ class Manual(private val app: Application, private val prefs: SharedPreferences)
     fun cancel() {
         message = "Stopping…"
         task?.cancel()
+        if (automatic) (app as CloudApp).schedule.stopCurrent()
     }
 
+    var automatic by mutableStateOf(false)
     fun begin(scope: CoroutineScope, server: JSONObject, rules: List<Rule>) {
         if (running || rules.isEmpty()) return
         running = true
@@ -80,7 +82,8 @@ class Manual(private val app: Application, private val prefs: SharedPreferences)
                             "${confirmed.uploaded} uploads confirmed • ${confirmed.skipped} skipped"
                     }
                 }
-                record("Backup complete • ${results.uploaded} uploaded • ${results.skipped} skipped", true)
+                val label = rules.singleOrNull()?.name ?: "All rules"
+                record("$label • ${results.uploaded} uploaded • ${results.skipped} skipped", true)
             } catch (e: Exception) {
                 if (!job.isActive || e is CancellationException) {
                     if (started) record("Backup stopped. Confirmed batches are saved. Run again to resume.")
@@ -99,6 +102,7 @@ class Manual(private val app: Application, private val prefs: SharedPreferences)
                 approval = null
                 review = null
                 running = false
+                task = null
             }
         }
     }
@@ -122,7 +126,7 @@ fun ManualPanel(state: Pairing) {
     Note(when (count) {
         0 -> "Add a rule in Backups to get started."
         1 -> "Review your rule before uploading. Manual backup runs even when automatic backup is off."
-        else -> "Review all $count rules before uploading. Automatic switches apply only to future scheduled backups."
+        else -> "Review all $count rules before uploading. To run just one, open Backups."
     })
 }
 

@@ -2,13 +2,13 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**Version 0.1.6 (build 7) — read-only file browser.** On the same Wi-Fi as your NAS, choose **Scan QR Code**, allow camera access and scan the device invitation from **Devices**. Confirm the server address before pairing. This build accepts private IPv4 addresses and HTTPS only.
+**Version 0.1.7 (build 9) — automatic and per-rule backups.** On the same Wi-Fi as your NAS, choose **Scan QR Code**, allow camera access and scan the device invitation from **Devices**. Confirm the server address before pairing. This build accepts private IPv4 addresses and HTTPS only.
 
 Tap a destination on Home to see files directly inside it. Switch between **Grid** and **List**, sort by date or name, pull down to refresh and use **Load more** after 100 files. Tap a photo for a full-screen preview or a supported video for playback. Other files show their details. The browser cannot delete, rename or move files. It requires the matching Docker development update. Existing pairs retain access to their allowed destinations, including files from other devices in shared folders.
 
 Home lists the destinations returned by the server. Use **Refresh destinations** after changing permissions. The app encrypts the saved connection with an Android Keystore key. **Forget server** clears the local credential, rules and their folder grants. Revoke the device on the NAS separately. Demo mode uses fictional data.
 
-Open **Backups → Add backup rule** to select a folder with Android’s picker. The app persists read access for saved rules and releases it when the last rule using a folder is deleted. Rules and automatic backup preferences stay on the phone. Scheduling is planned.
+Open **Backups → Add backup rule** to select a folder with Android’s picker. The app persists read access for saved rules and releases it when the last rule using a folder is deleted. Choose **Save & run this rule** in the editor or **Back up this rule** on a saved rule to review that rule alone. Cancelling the review keeps the saved settings.
 
 Choose **Home → Backup Now** to review all rules, including those with automatic backup off. The scan covers visible files directly inside each chosen folder. It uses modification time, so older files copied into a folder after a successful backup can fall outside the next scan. Subfolders and dotfiles are excluded. Keep HomeCloud open after tapping **Start backup**. Counts before transfer include possible duplicates. Check **Activity Log** for results.
 
@@ -123,9 +123,13 @@ Home, Backups and Activity Log form the main navigation. Settings opens from the
 
 ## Automatic backup and battery use
 
-Manual backup comes first. Scheduled backups will use Android WorkManager to check for new files periodically. The app should sleep between checks, avoid continuous folder monitoring and leave no permanent server connection open.
+While the app process is alive, Android signals new Wi-Fi connections. If the process is no longer running, a Wi-Fi-constrained WorkManager job checks for a changed network handle at roughly 15-minute intervals. An unchanged connection skips that scan. The separate scheduled check still runs at your chosen frequency.
 
-Proposed starting settings are Wi-Fi only, hourly checks, battery above 20%, charging optional and backup on app opening disabled. Users can change these preferences and control progress, success and failure notifications. Android may delay background work to conserve power. If the server is unreachable, the app should report that and retry later without losing progress.
+Turn on **Automatic backup** for the rules you want in **Backups**. Open **Settings → Enable automatic backups** and review the selected rules. The global setting starts off. Once enabled, selected rules upload without another review, including existing eligible files. Manual and automatic work share the same rule history. Turning off automatic backups leaves manual backups available.
+
+The default schedule checks on Wi-Fi connection and hourly, with a 20% minimum battery level and charging optional. Joining any Wi-Fi can trigger a check. Only the paired HTTPS certificate is accepted. Automatic requests use the active Wi-Fi network directly, without reading its name or falling back to mobile data. A VPN acting as the default network can prevent automatic backups.
+
+Android can delay WorkManager jobs. Select a different interval or an approximate daily time in Settings. Turn off **When Wi-Fi connects** for scheduled checks only. The app restores scheduling after reboot. After force-stopping it, reopen it to resume background operation. Grant notification permission for transfer progress and optional completion or failure notices. A quiet check with no new files updates the status without a success notification. Check Home for the last check and Activity Log for transfers.
 
 ## Development plan
 

@@ -28,12 +28,23 @@ private fun deviceKey(): SecretKey {
     }
 }
 
+internal fun restoreServer(prefs: android.content.SharedPreferences): JSONObject {
+    val data = Base64.decode(prefs.getString("server", null)!!, Base64.NO_WRAP)
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    cipher.init(Cipher.DECRYPT_MODE, deviceKey(), GCMParameterSpec(128, data, 0, 12))
+    return JSONObject(String(cipher.doFinal(data, 12, data.size - 12), Charsets.UTF_8))
+}
+
 class Pairing(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("connection", 0)
-    val rules = RuleStore(app, prefs)
-    val manual = Manual(app, prefs)
-    fun backup() {
-        if (!busy && folders != null) server?.let { manual.begin(viewModelScope, it, rules.items) }
+    private val cloud = app as CloudApp
+    val rules = cloud.rules
+    val manual = cloud.manual
+    val schedule = cloud.schedule
+    fun backup(only: Rule? = null) {
+        if (!busy && folders != null) server?.let {
+            manual.begin(viewModelScope, it, if (only == null) rules.items else listOf(only))
+        }
     }
     private var server: JSONObject? = null
     internal fun browser() = LibraryClient(checkNotNull(server))
@@ -60,13 +71,6 @@ class Pairing(app: Application) : AndroidViewModel(app) {
             throw PairProblem("Could not save pairing. Check phone storage and generate a new QR.")
     }
 
-    private fun restore(): JSONObject {
-        val data = Base64.decode(prefs.getString("server", null)!!, Base64.NO_WRAP)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, deviceKey(), GCMParameterSpec(128, data, 0, 12))
-        return JSONObject(String(cipher.doFinal(data, 12, data.size - 12), Charsets.UTF_8))
-    }
-
     fun refresh() {
         if (busy || manual.running) return
         val invite = pending
@@ -78,7 +82,7 @@ class Pairing(app: Application) : AndroidViewModel(app) {
             try {
                 val active = server ?: withContext(Dispatchers.IO) {
                     deviceKey()
-                    if (invite == null) restore() else exchange(invite).also { save(it) }
+                    if (invite == null) restoreServer(prefs) else exchange(invite).also { save(it) }
                 }
                 server = active
                 paired = true
@@ -102,6 +106,7 @@ class Pairing(app: Application) : AndroidViewModel(app) {
     fun forget() {
         if (busy || manual.running) return
         manual.reset()
+        schedule.reset()
         prefs.edit().clear().apply()
         rules.clear()
         server = null

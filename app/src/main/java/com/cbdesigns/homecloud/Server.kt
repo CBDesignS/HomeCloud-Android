@@ -43,13 +43,18 @@ private class PinnedTrust(val pin: String) : X509TrustManager {
     override fun getAcceptedIssuers() = emptyArray<X509Certificate>()
 }
 
+// Scoped by the automatic worker's coroutine. Never fall back to another network.
+internal val backupNetwork = ThreadLocal<android.net.Network>()
+
 internal fun <T> connected(server: JSONObject, endpoint: String, action: (HttpsURLConnection) -> T): T {
     val origin = server.getString("url")
     val pairing = endpoint == "pair"
     val url = URI("$origin/api/v1/$endpoint").toURL()
     val trust = PinnedTrust(server.getString("sha256"))
     val tls = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trust), null) }
-    val http = url.openConnection(Proxy.NO_PROXY) as HttpsURLConnection
+    val network = backupNetwork.get()
+    val http = (if (network == null) url.openConnection(Proxy.NO_PROXY)
+        else network.openConnection(url, Proxy.NO_PROXY)) as HttpsURLConnection
     try {
         http.sslSocketFactory = tls.socketFactory
         http.hostnameVerifier = HostnameVerifier { host, session ->
