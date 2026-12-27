@@ -10,7 +10,8 @@ import org.json.JSONObject
 import java.net.URLEncoder
 
 internal data class Source(val uri: String, val name: String, val size: Long, val modified: Long)
-internal data class Plan(val rule: Rule, val files: List<Source>, val cutoff: Long, val previous: Long)
+internal data class Plan(val rule: Rule, val files: List<Source>, val cutoff: Long, val previous: Long,
+    val eligible: Int = files.size)
 internal data class Counts(val uploaded: Int = 0, val skipped: Int = 0, val conflicts: Int = 0)
 
 internal fun checksum(file: Source, input: java.io.InputStream, job: Job, buffer: ByteArray): String {
@@ -43,7 +44,18 @@ internal fun accepts(filter: String, mime: String): Boolean = when (filter) {
     else -> throw PairProblem("Unknown file filter. Edit this rule.")
 }
 
-private fun scan(resolver: ContentResolver, rule: Rule, previous: Long, job: Job): Plan {
+private val sourceOrder = compareBy<Source>({ it.modified }, { it.name })
+
+internal class RecentFiles {
+    private val newest = java.util.PriorityQueue(501, sourceOrder)
+    fun add(file: Source) {
+        newest.add(file)
+        if (newest.size > 500) newest.poll()
+    }
+    fun ordered() = newest.sortedWith(sourceOrder)
+}
+
+internal fun scan(resolver: ContentResolver, rule: Rule, previous: Long, job: Job, recent: Boolean = false): Plan {
     // Exclude the current partial second for providers with whole-second timestamps.
     val cutoff = System.currentTimeMillis() / 1000 * 1000 - 1
     if (previous > cutoff) throw PairProblem("Check the phone clock or wait a second and retry.")
@@ -52,6 +64,7 @@ private fun scan(resolver: ContentResolver, rule: Rule, previous: Long, job: Job
     val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME,
         Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED)
     val files = mutableListOf<Source>()
+    val newest = if (recent) RecentFiles() else null
     val names = mutableSetOf<String>()
     val cursor = resolver.query(children, columns, null, null, null)
         ?: throw PairProblem("Cannot read the folder for ${rule.name}. Select it again.")
@@ -72,10 +85,11 @@ private fun scan(resolver: ContentResolver, rule: Rule, previous: Long, job: Job
             if (size !in 1L..(64L shl 30)) throw PairProblem("Check $name. Files must be 1 byte to 64 GiB.")
             if (name.toByteArray().size > 255 || name.any { it in "/\\:" || it.isISOControl() } || !names.add(name))
                 throw PairProblem("Unsupported or duplicate filename: $name")
-            files.add(Source(DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(id)).toString(), name, size, modified))
+            val source = Source(DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(id)).toString(), name, size, modified)
+            if (newest == null) files.add(source) else newest.add(source)
         }
     }
-    return Plan(rule, files.sortedWith(compareBy({ it.modified }, { it.name })), cutoff, previous)
+    return Plan(rule, newest?.ordered() ?: files.sortedWith(sourceOrder), cutoff, previous, names.size)
 }
 
 internal fun prepare(resolver: ContentResolver, server: JSONObject, rules: List<Rule>, job: Job,
@@ -94,6 +108,7 @@ private fun encode(value: String) = URLEncoder.encode(value, "UTF-8")
 
 internal fun transfer(open: (Source) -> java.io.InputStream?, server: JSONObject, plans: List<Plan>, job: Job,
     onRetry: (Int) -> Unit = {},
+    repairs: Map<String, String>? = null,
     progress: (String, Int, Long, Counts) -> Unit): Counts {
     var totals = Counts()
     var done = 0
@@ -119,6 +134,8 @@ internal fun transfer(open: (Source) -> java.io.InputStream?, server: JSONObject
                 progress("Verifying ${file.name}", done, sent, totals)
                 val hash = open(file)?.use { checksum(file, it, job, buffer) }
                     ?: throw PairProblem("Cannot open ${file.name}.")
+                if (repairs != null && repairs[file.name] != hash)
+                    throw PairProblem("Source changed since verification. Run a new full check.")
                 rows.put(JSONObject().put("name", file.name).put("size", file.size)
                     .put("modified_ms", file.modified).put("sha256", hash))
             }
@@ -129,7 +146,7 @@ internal fun transfer(open: (Source) -> java.io.InputStream?, server: JSONObject
             val counts = retryIo(job, onRetry) {
                 // A lost completion reply is ambiguous. Only a strictly newer checkpoint
                 // proves that this batch was committed, especially for tied timestamps.
-                if (confirming && through > checkpoint) {
+                if (repairs == null && confirming && through > checkpoint) {
                     val device = request(server, "device")
                     check(device.getString("device_id") == server.getString("device_id"))
                     val saved = device.getJSONObject("rules").optLong(plan.rule.id, 0)
@@ -139,7 +156,7 @@ internal fun transfer(open: (Source) -> java.io.InputStream?, server: JSONObject
                 confirming = false
                 done = batchStart
                 progress("Checking ${plan.rule.name}", done, sent, totals)
-                val batch = request(server, "files/check", JSONObject().put("rule_id", plan.rule.id)
+                val batch = request(server, if (repairs == null) "files/check" else "files/repair", JSONObject().put("rule_id", plan.rule.id)
                     .put("destination_id", plan.rule.destination).put("through_ms", through).put("files", rows)
                     .put("integrity", "sha256"))
                 if (batch.optString("integrity") != "sha256")

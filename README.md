@@ -2,11 +2,22 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**Version 0.1.13 (build 15) — verified backups and conflict copies.** Update HomeCloud Docker first. If the NAS cannot confirm SHA-256 support, Android stops the batch without uploading or confirming it.
+**Version 0.1.14 (build 16) — backup health and optional repairs.** Update HomeCloud Docker before using health checks.
 
 Read the [release readiness review](RELEASE_READINESS.md) and [privacy notice](PRIVACY.md). The app also includes an offline summary in **Settings → Privacy**.
 
 **Before your first backup**, choose a separate destination for each source. Matching names with different contents are kept separately. Subfolders are excluded. Restore a sample and check the contents before deleting originals.
+
+## Verify an existing backup
+
+Open **Backups → Verify existing backup** on a rule. The check starts with files currently on the phone matching the rule's folder, filter and start date. It ignores the normal last-backup cutoff and includes new eligible files. It does not audit NAS-only files, subfolders, deleted phone originals or files outside the rule.
+
+- **Quick check** compares exact names and sizes in batches of up to 500, without reading file contents. Equal sizes do not prove integrity. A separate conflict copy can appear missing or different.
+- **Recent check** lists the phone folder and compares SHA-256 for only the newest 500 eligible files by modification time. It reports the number covered and the eligible total. Daily backups remain incremental.
+- **Full verification** compares SHA-256 digests calculated on each device and recognises HomeCloud conflict copies. Checks send names, sizes and digests over HTTPS. File contents stay on their respective devices. Batches contain up to 100 files or 64 MiB, with larger individual files checked alone.
+- **Review repairs** appears after a recent or full check finds missing or differing content. The summary shows counts and up to 20 examples. Confirming uploads all repairable files in that report. The phone rechecks each source digest. Differing NAS copies are preserved, blocked names need manual review and the regular backup checkpoint stays unchanged. Rerun a full check afterwards.
+
+For large libraries, start with Quick check. Full verification reads both copies and can take minutes or hours. Plug in, keep HomeCloud open and stay on Wi-Fi. The estimate uses completed batches and can vary as file sizes change. Pause takes effect between batches. Resume works within the open session. Stopping or closing the app requires a fresh check. Activity records the completed summary.
 
 ## Recover an interrupted transfer
 
@@ -20,7 +31,7 @@ HomeCloud retries temporary network errors and HTTP 408, 500, 502, 503 and 504 u
 
 Open **Settings → Diagnostics** to check Wi-Fi, power, phone storage, notifications, the next eligible scheduled run, folder access, the NAS certificate, device authentication, destinations and rule checkpoints. **Copy private report** copies a summary to the clipboard. It excludes credentials, addresses, names of folders and files, and raw logs. Review it before sharing.
 
-**Test transfer** is optional and leaves three small text files. Choose a test destination such as Mobile Files, then tap **Test transfer**. The phone creates an original and two same-name variants, checks that retries reuse each copy and compares the bytes of all three downloads. The test uses its own checkpoint and can update the NAS dashboard's last backup time. It never adds a normal backup rule.
+**Test transfer** is optional and leaves three small text files. Choose a test destination such as Mobile Files, then tap **Test transfer**. The phone verifies a missing synthetic file, repairs it, checks quick and full comparisons and creates two same-name variants, checks that retries reuse each copy and compares the bytes of all three downloads. The test uses its own checkpoint and can update the NAS dashboard's last backup time. It never adds a normal backup rule.
 
 ## Get started
 
@@ -78,7 +89,7 @@ The script expects the HomeCloud alias in `HomeCloud-Android.jks` and a Windows 
 
 Download the APK from [GitHub Releases](https://github.com/CBDesignS/HomeCloud-Android/releases/latest) while signed in with access to this private repository. The accompanying .sha256 file contains its checksum.
 
-Pushes to development and manual runs test and build an unsigned APK for validation. To publish, push a version tag such as `v0.1.13` on the reviewed commit matching version.properties. The [workflow](https://github.com/CBDesignS/HomeCloud-Android/actions/workflows/android.yml) checks the package, version and alignment. A separate job verifies the build checksum, signs with the permanent key, checks the certificate fingerprint and publishes the signed APK and checksum. Release tags must be unique.
+Pushes to development and manual runs test and build an unsigned APK for validation. To publish, push a version tag such as `v0.1.14` on the reviewed commit matching version.properties. The [workflow](https://github.com/CBDesignS/HomeCloud-Android/actions/workflows/android.yml) checks the package, version and alignment. A separate job verifies the build checksum, signs with the permanent key, checks the certificate fingerprint and publishes the signed APK and checksum. Release tags must be unique.
 
 The android-release environment allows version tags matching `v*`. Its encrypted secrets are HOMECLOUD_KEYSTORE_BASE64 and HOMECLOUD_KEYSTORE_PASSWORD. Restrict who can push tags and review workflow changes before tagging. Keep the offline recovery copy. Local signing remains available for recovery.
 
@@ -109,7 +120,7 @@ Uploads preserve original bytes, embedded metadata and modification time. Names 
 
 Manual and automatic backups hash each eligible phone file before transmission. This adds a local read and may increase battery use. The NAS compares same-name files by length and SHA-256. Identical files are skipped. Different content is saved as a separate copy, for example `photo (HomeCloud 0123456789abcdef).jpg`. The short suffix is for naming only. A retry compares the full digest before reusing that copy. A different file occupying the alternate name stops confirmation. Inspect the files, move the unrelated copy to a safe location and retry.
 
-The conflict count overlaps the uploaded and identical counts. No eligible files means the rule found nothing new. The scan still uses modification timestamps. Older files and edits retaining their previous timestamps are not audited retroactively. To recheck a folder, create a separate rule including all files and review it before running. Restore retains its existing skip-by-name policy.
+The conflict count overlaps the uploaded and identical counts. No eligible files means the rule found nothing new. The scan still uses modification timestamps. Older files and edits retaining their previous timestamps are not audited retroactively. Choose **Verify existing backup** to check older eligible files. Restore retains its existing skip-by-name policy.
 
 ## First connection
 
@@ -184,6 +195,7 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 | 0.1.11 | Fixed screen headers, refreshed dashboard and navigation, clearer backup cards, file selection and settings |
 | 0.1.12 | Privacy summary, device migration exclusions, pairing guidance, accessibility labels and release checks |
 | 0.1.13 | SHA-256 verification, keep-both conflict copies and expanded transfer diagnostics |
+| 0.1.14 | Per-rule quick and full verification, session pause, time estimates and confirmed repairs |
 | Next | Measure battery use and reliability across multiple days, Wi-Fi changes, restarts and large transfers |
 
 Remote access and advanced media management are future features.

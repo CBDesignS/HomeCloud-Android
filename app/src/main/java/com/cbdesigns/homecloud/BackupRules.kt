@@ -82,6 +82,9 @@ fun BackupRules(state: Pairing) {
                 OutlinedButton({ state.backup(rule) }, Modifier.fillMaxWidth(), enabled = issue == null) {
                     Text("Back up this rule")
                 }
+                OutlinedButton({ state.health.show(rule) }, Modifier.fillMaxWidth(), enabled = issue == null) {
+                    Text("Verify existing backup")
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton({ editing = rule.id }, enabled = choices.isNotEmpty()) { Text("Edit") }
                     TextButton({ deleting = rule }) { Text("Delete", color = MaterialTheme.colorScheme.error) }

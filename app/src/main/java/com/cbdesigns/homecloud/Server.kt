@@ -83,7 +83,7 @@ internal fun request(server: JSONObject, endpoint: String, payload: JSONObject? 
             http.setRequestProperty("Content-Type", "application/octet-stream")
             http.outputStream.use(stream)
         } else if (payload != null) {
-            if (endpoint == "files/check") {
+            if (endpoint in setOf("files/check", "files/repair", "files/verify")) {
                 // Allow a NAS read for large duplicates without delaying ordinary retries.
                 val rows = payload.getJSONArray("files")
                 val bytes = (0 until rows.length()).sumOf { rows.getJSONObject(it).getLong("size") }
@@ -110,6 +110,7 @@ internal fun request(server: JSONObject, endpoint: String, payload: JSONObject? 
                 }
                 result.toString()
             })
+            404 -> throw PairProblem("This feature needs a newer HomeCloud Docker server.")
             422 -> throw PairProblem("File changed or checksum mismatch. Retry after the file stops changing.")
             507 -> throw PairProblem("NAS storage unavailable. Check free space and write access.")
             401, 403, 409 -> throw PairProblem(if (pairing)

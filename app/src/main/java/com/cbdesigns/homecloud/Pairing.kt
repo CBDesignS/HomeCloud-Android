@@ -39,6 +39,7 @@ class Pairing(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("connection", 0)
     private val cloud = app as CloudApp
     internal val restore = Restore(cloud, viewModelScope)
+    internal val health = BackupHealth(cloud, viewModelScope)
     internal val diagnostics = Diagnostics(cloud, viewModelScope)
     val rules = cloud.rules
     val manual = cloud.manual

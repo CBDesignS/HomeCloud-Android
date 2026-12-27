@@ -99,6 +99,7 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
             Review(pairing.manual)
             RestoreDialogs(pairing.restore)
             DiagnosticsDialog(pairing.diagnostics)
+            HealthDialog(pairing.health)
             val view = androidx.compose.ui.platform.LocalView.current
             DisposableEffect(pairing.manual.running, pairing.manual.automatic, view) {
                 val original = view.keepScreenOn

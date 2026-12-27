@@ -92,4 +92,4 @@ jobs:
           apk="HomeCloud-Android-${GITHUB_REF_NAME#v}.apk"
           gh release create "$GITHUB_REF_NAME" "$apk" "$apk.sha256" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "HomeCloud Android $GITHUB_REF_NAME" \
-            --notes "Download $apk to install or update HomeCloud. Check the SHA-256 file before installing. Update HomeCloud Docker before backing up. SHA-256 checks distinguish identical files from name conflicts. Both versions are kept."
+            --notes "Download $apk to install or update HomeCloud. Check the SHA-256 file before installing. Update HomeCloud Docker before backing up. Use Verify existing backup in Backups for quick checks, full checks and optional repairs."

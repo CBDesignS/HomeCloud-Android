@@ -26,15 +26,25 @@ internal fun verifyTransfer(server: JSONObject, destination: Destination, temp: 
         val plan = Plan(rule, listOf(source.copy(size = data.size.toLong())), cutoff, last)
         return transfer({ temp.inputStream() }, server, listOf(plan), job) { _, _, _, _ -> }
     }
-    progress("Uploading test file…")
-    check(send(previous, bytes) == Counts(1, 0))
+    progress("Checking health and repairing a missing test file…")
+    fun health(data: ByteArray, full: Boolean) = verifyBatch(server, destination.id,
+        listOf(source.copy(size = data.size.toLong())), full, job) { data.inputStream() }.single()
+    val missing = health(bytes, true)
+    check(missing.status == "missing")
+    check(repairFiles(server, rule, listOf(missing), job, { bytes.inputStream() }) {} == Counts(1, 0))
+    check(request(server, "device").getJSONObject("rules").optLong(TEST_RULE, 0) == previous)
+    check(health(bytes, true).status == "verified")
     progress("Checking duplicates and conflicts…")
     check(send(cutoff, bytes) == Counts(0, 1))
     val changed = bytes.clone().also { it[0] = 'X'.code.toByte() }
     val longer = bytes + 'Y'.code.toByte()
+    check(health(changed, false).status == "size")
+    check(health(longer, false).status == "different")
     for (version in listOf(changed, longer)) {
+        check(health(version, true).status == "different")
         check(send(cutoff, version) == Counts(1, 0, 1))
         check(send(cutoff, version) == Counts(0, 1, 1))
+        check(health(version, true).status == "alternate")
     }
     val after = request(server, "device").getJSONObject("rules")
     check(after.getLong(TEST_RULE) == cutoff)
