@@ -1,0 +1,47 @@
+package com.cbdesigns.homecloud
+
+import kotlinx.coroutines.Job
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.File
+
+class TransferTest {
+    @Test fun filters() {
+        assertTrue(accepts("Photos", "image/jpeg"))
+        assertFalse(accepts("Photos", "video/mp4"))
+        assertTrue(accepts("Videos", "video/mp4"))
+        assertFalse(accepts("Videos", "image/png"))
+        assertTrue(accepts("Audio", "audio/wav"))
+        assertTrue(accepts("All accessible files", "application/pdf"))
+        assertFalse(accepts("Photos and videos", "audio/mpeg"))
+    }
+
+    // The optional loopback fixture owns both ends. Never use real phone credentials.
+    @Test fun loopback() {
+        val fixture = System.getenv("HOMECLOUD_TEST_FIXTURE")
+        assumeTrue(fixture != null)
+        val server = JSONObject(File(fixture!!).readText())
+        require(server.getString("url").matches(Regex("https://127[.]0[.]0[.]1:[0-9]+")))
+        val rule = Rule(id = "sample", destination = "camera")
+        val bytes = ByteArray(300001) { (it % 251).toByte() }
+        val file = Source("", "Camera + 01 & café.jpg", bytes.size.toLong(), 1000)
+        fun checkpoint() = request(server, "device").getJSONObject("rules").optLong("sample", 0)
+        fun send(files: List<Source>, cutoff: Long, open: (Source) -> java.io.InputStream?) =
+            transfer(open, server, listOf(Plan(rule, files, cutoff, checkpoint())), Job()) { _, _, _, _ -> }
+        assertEquals(Counts(1, 0), send(listOf(file), 1100) { bytes.inputStream() })
+        assertEquals(Counts(0, 1), send(listOf(file), 1200) { error("Duplicate opened") })
+        val other = file.copy(name = "Retry.bin", modified = 1300)
+        assertTrue(runCatching { send(listOf(other), 1400) { null } }.isFailure)
+        assertEquals(1200L, checkpoint())
+        assertEquals(Counts(1, 0), send(listOf(other), 1400) { bytes.inputStream() })
+        val tied = List(501) { Source("", "equal-$it.jpg", 1, 2000) }
+        assertEquals(Counts(0, 501), send(tied, 2100) {
+            error("Expected pre-existing files")
+        })
+        assertEquals(2100L, checkpoint())
+        assertEquals(Counts(), send(emptyList(), 2200) { error("Empty scan") })
+        assertEquals(2200L, checkpoint())
+    }
+}

@@ -1,0 +1,145 @@
+package com.cbdesigns.homecloud
+
+import android.app.Application
+import android.content.SharedPreferences
+import android.text.format.Formatter
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.*
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+
+class Manual(private val app: Application, private val prefs: SharedPreferences) {
+    private var task: Job? = null
+    private var approval: CompletableDeferred<Boolean>? = null
+    var running by mutableStateOf(false)
+    var review by mutableStateOf<String?>(null)
+    var message by mutableStateOf("")
+    var fraction by mutableFloatStateOf(0f)
+    var last by mutableStateOf(prefs.getString("lastSuccess", null))
+    var log by mutableStateOf(JSONArray(prefs.getString("activity", "[]")!!).let { a ->
+        List(a.length()) { a.getString(it) }
+    })
+
+    fun reset() {
+        last = null
+        log = emptyList()
+        message = ""
+    }
+
+    private fun record(text: String, success: Boolean = false) {
+        val time = LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMM yyyy • HH:mm"))
+        log = (listOf("$time\n$text") + log).take(40)
+        val edit = prefs.edit().putString("activity", JSONArray(log).toString())
+        if (success) {
+            last = time
+            edit.putString("lastSuccess", time)
+        }
+        edit.apply()
+        message = text
+    }
+
+    fun confirm() { approval?.complete(true) }
+    fun cancel() {
+        message = "Stopping…"
+        task?.cancel()
+    }
+
+    fun begin(scope: CoroutineScope, server: JSONObject, rules: List<Rule>) {
+        if (running || rules.isEmpty()) return
+        running = true
+        fraction = 0f
+        message = "Checking folders and server history…"
+        task = scope.launch {
+            val job = coroutineContext.job
+            val resolver = app.contentResolver
+            var started = false
+            try {
+                val plans = withContext(Dispatchers.IO) { prepare(resolver, server, rules, job) }
+                val count = plans.sumOf { it.files.size }
+                val bytes = plans.sumOf { p -> p.files.sumOf { it.size } }
+                approval = CompletableDeferred()
+                review = plans.joinToString("\n\n") {
+                    "${it.rule.name} → ${it.rule.label}\n${it.files.size} files • ${it.rule.filter}"
+                } + "\n\nUp to ${Formatter.formatFileSize(app, bytes)}. Existing names are skipped. Only files directly in each folder are included. Keep HomeCloud open."
+                if (approval?.await() != true) return@launch
+                started = true
+                review = null
+                val start = System.nanoTime()
+                val results = withContext(Dispatchers.IO) {
+                    transfer({ resolver.openInputStream(android.net.Uri.parse(it.uri)) }, server, plans, job) { title, done, sent, confirmed ->
+                        val speed = (sent * 1e9 / (System.nanoTime() - start).coerceAtLeast(1)).toLong()
+                        fraction = done.toFloat() / count.coerceAtLeast(1)
+                        message = "$title\n$done of $count checked • ${Formatter.formatFileSize(app, speed)}/s\n" +
+                            "${confirmed.uploaded} uploads confirmed • ${confirmed.skipped} skipped"
+                    }
+                }
+                record("Backup complete • ${results.uploaded} uploaded • ${results.skipped} skipped", true)
+            } catch (e: Exception) {
+                if (!job.isActive || e is CancellationException) {
+                    if (started) record("Backup stopped. Confirmed batches are saved. Run again to resume.")
+                    else message = ""
+                } else {
+                    val reason = when (e) {
+                        is PairProblem -> e.detail
+                        is SecurityException, is java.io.FileNotFoundException -> "Check phone folder access and select the folder again."
+                        is javax.net.ssl.SSLException -> "Secure connection failed. Check the NAS certificate."
+                        is java.io.IOException -> "Check Wi-Fi, NAS and phone file access, then retry."
+                        else -> "Unexpected response or folder data. Refresh destinations and retry."
+                    }
+                    record("Backup incomplete • $reason")
+                }
+            } finally {
+                approval = null
+                review = null
+                running = false
+            }
+        }
+    }
+}
+
+@Composable
+fun ManualPanel(state: Pairing) {
+    val manual = state.manual
+    val count = state.rules.items.size
+    if (manual.running) {
+        if (manual.fraction == 0f) LinearProgressIndicator(Modifier.fillMaxWidth())
+        else LinearProgressIndicator(progress = { manual.fraction }, modifier = Modifier.fillMaxWidth())
+        OutlinedButton({ manual.cancel() }, Modifier.fillMaxWidth()) { Text("Stop backup") }
+    } else {
+        Button({ state.backup() }, Modifier.fillMaxWidth().heightIn(min = 54.dp), enabled = count > 0) {
+            Text("Backup Now")
+        }
+    }
+    if (manual.message.isNotEmpty()) Text(manual.message)
+    manual.last?.let { Note("Last successful backup • $it") }
+    Note(when (count) {
+        0 -> "Add a rule in Backups to get started."
+        1 -> "Review your rule before uploading. Manual backup runs even when automatic backup is off."
+        else -> "Review all $count rules before uploading. Automatic switches apply only to future scheduled backups."
+    })
+}
+
+@Composable
+fun Review(manual: Manual) {
+    manual.review?.let { summary ->
+        AlertDialog(onDismissRequest = { manual.cancel() }, title = { Text("Review backup") },
+            text = { Text(summary, Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = { Button({ manual.confirm() }) { Text("Start backup") } },
+            dismissButton = { TextButton({ manual.cancel() }) { Text("Cancel") } })
+    }
+}
+
+@Composable
+fun ActivityList(manual: Manual) {
+    if (manual.log.isEmpty()) Panel { Item(Mark.Activity, "No activity yet", "Backup results will appear here.") }
+    manual.log.forEach { entry -> Panel {
+        Item(Mark.Activity, entry.substringBefore('\n'), entry.substringAfter('\n'))
+    } }
+}

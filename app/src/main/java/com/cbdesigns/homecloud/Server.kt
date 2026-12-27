@@ -43,9 +43,10 @@ private class PinnedTrust(val pin: String) : X509TrustManager {
     override fun getAcceptedIssuers() = emptyArray<X509Certificate>()
 }
 
-private fun request(server: JSONObject, pairing: Boolean): JSONObject {
+internal fun request(server: JSONObject, endpoint: String, payload: JSONObject? = null,
+    size: Long = 0, stream: ((java.io.OutputStream) -> Unit)? = null): JSONObject {
     val origin = server.getString("url")
-    val endpoint = if (pairing) "pair" else "destinations"
+    val pairing = endpoint == "pair"
     val url = URI("$origin/api/v1/$endpoint").toURL()
     val trust = PinnedTrust(server.getString("sha256"))
     val tls = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trust), null) }
@@ -60,17 +61,24 @@ private fun request(server: JSONObject, pairing: Boolean): JSONObject {
         http.instanceFollowRedirects = false
         http.useCaches = false
         http.connectTimeout = 8000
-        http.readTimeout = 10000
-        if (pairing) {
-            val body = JSONObject().put("code", server.getString("code")).toString().toByteArray()
+        http.readTimeout = if (stream == null) 15000 else 60000
+        if (!pairing) http.setRequestProperty("Authorization", "Bearer " + server.getString("token"))
+        if (stream != null) {
+            http.requestMethod = "PUT"
+            http.doOutput = true
+            http.setFixedLengthStreamingMode(size)
+            http.setRequestProperty("Content-Type", "application/octet-stream")
+            http.outputStream.use(stream)
+        } else if (payload != null) {
+            val body = payload.toString().toByteArray()
             http.requestMethod = "POST"
             http.doOutput = true
             http.setFixedLengthStreamingMode(body.size)
             http.setRequestProperty("Content-Type", "application/json")
             http.outputStream.use { it.write(body) }
-        } else http.setRequestProperty("Authorization", "Bearer " + server.getString("token"))
+        }
         when (val status = http.responseCode) {
-            (if (pairing) 201 else 200) -> return JSONObject(http.inputStream.bufferedReader().use {
+            200, 201 -> return JSONObject(http.inputStream.bufferedReader().use {
                 val result = StringBuilder()
                 val buf = CharArray(4096)
                 while (true) {
@@ -81,8 +89,11 @@ private fun request(server: JSONObject, pairing: Boolean): JSONObject {
                 }
                 result.toString()
             })
+            507 -> throw PairProblem("NAS storage unavailable. Check free space and write access.")
             401, 403, 409 -> throw PairProblem(if (pairing)
                 "Code expired, already used or permissions changed. Generate a new device QR."
+                else if (status == 409) "Batch or destination changed. Refresh destinations and retry."
+                else if (status == 403) "Access denied. Check destination permissions and refresh."
                 else "Access denied. Forget this server and pair again.")
             else -> throw PairProblem("HomeCloud returned HTTP $status. Check the NAS and try again.")
         }
@@ -90,7 +101,7 @@ private fun request(server: JSONObject, pairing: Boolean): JSONObject {
 }
 
 fun exchange(qr: JSONObject): JSONObject {
-    val result = request(qr, true)
+    val result = request(qr, "pair", JSONObject().put("code", qr.getString("code")))
     require(secret.matches(result.getString("token")))
     return JSONObject().apply {
         for (field in listOf("url", "sha256", "name", "server")) put(field, qr.getString(field))
@@ -100,7 +111,7 @@ fun exchange(qr: JSONObject): JSONObject {
 }
 
 fun destinations(server: JSONObject): List<Destination> {
-    val rows = request(server, false).getJSONArray("destinations")
+    val rows = request(server, "destinations").getJSONArray("destinations")
     return List(rows.length()) {
         val row = rows.getJSONObject(it)
         Destination(row.getString("id"), row.getString("label"))

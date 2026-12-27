@@ -82,6 +82,15 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
         surface = Color.White, onSurface = ink, onBackground = ink, primaryContainer = mint,
         onPrimaryContainer = teal, onSurfaceVariant = Color(0xFF52676E))
     MaterialTheme(colorScheme = colors) {
+        if (pairing != null) {
+            Review(pairing.manual)
+            val view = androidx.compose.ui.platform.LocalView.current
+            DisposableEffect(pairing.manual.running, view) {
+                val original = view.keepScreenOn
+                if (pairing.manual.running) view.keepScreenOn = true
+                onDispose { view.keepScreenOn = original }
+            }
+        }
         Scaffold(bottomBar = {
             if (!settings) NavigationBar(containerColor = palette.surface, tonalElevation = 0.dp) {
                 tabs.forEachIndexed { i, (label, mark) ->
@@ -122,15 +131,15 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
                                 Heading("Preview")
                                 Panel {
                                     Item(Mark.Phone, "Demo mode", "Show sample folders and activity") {
-                                        Switch(demo, { progress = 0; setDemo(it) })
+                                        Switch(demo, { progress = 0; setDemo(it) }, enabled = pairing?.manual?.running != true)
                                     }
                                 }
-                                Note("HomeCloud ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})  •  Backup rules\nTransfers are not enabled yet.")
+                                Note("HomeCloud ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})  •  Manual backups")
                             }
                             !demo -> {
                                 if (tab == 0 && pairing != null) Connection(pairing, setDemo)
                                 else if (tab == 1 && pairing != null) BackupRules(pairing)
-                                else Panel { Item(Mark.Activity, "No activity yet", "Backup results will appear here.") }
+                                else if (pairing != null) ActivityList(pairing.manual)
                             }
                             else -> {
                                 if (tab == 0) {
@@ -225,6 +234,7 @@ private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit) {
             else -> "PAIRED  /  OFFLINE"
         })
         if (folders != null) {
+            ManualPanel(state)
             Heading("Destinations (${folders.size})")
             Panel {
                 if (folders.isEmpty()) Item(Mark.Folder, "No destinations", "Check device permissions on the NAS.")
@@ -233,10 +243,9 @@ private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit) {
                     Item(Mark.Folder, folder.label, "Available for backup")
                 }
             }
-            Note("Backup rules: ${state.rules.items.size}. Open Backups to manage them. Transfers are not enabled yet.")
         }
-        OutlinedButton({ state.refresh() }, button, enabled = !state.busy) { Text("Refresh destinations") }
-        TextButton({ forgetting = true }, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Forget server") }
+        OutlinedButton({ state.refresh() }, button, enabled = !state.busy && !state.manual.running) { Text("Refresh destinations") }
+        TextButton({ forgetting = true }, Modifier.fillMaxWidth(), enabled = !state.busy && !state.manual.running) { Text("Forget server") }
     }
     if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     state.error?.let { Text(it, color = palette.error) }

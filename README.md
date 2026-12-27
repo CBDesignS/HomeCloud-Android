@@ -2,11 +2,17 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**Version 0.1.4 (build 5) — backup rules.** On the same Wi-Fi as your NAS, choose **Scan QR Code**, allow camera access and scan the device invitation from **Devices**. Confirm the server address before pairing. This build accepts private IPv4 addresses and HTTPS only.
+**Version 0.1.5 (build 6) — manual backups.** On the same Wi-Fi as your NAS, choose **Scan QR Code**, allow camera access and scan the device invitation from **Devices**. Confirm the server address before pairing. This build accepts private IPv4 addresses and HTTPS only.
 
 Home lists the destinations returned by the server. Use **Refresh destinations** after changing permissions. The app encrypts the saved connection with an Android Keystore key. **Forget server** clears the local credential, rules and their folder grants. Revoke the device on the NAS separately. Demo mode uses fictional data.
 
-Open **Backups → Add backup rule** to select a folder with Android’s picker. The app persists read access for saved rules and releases it when the last rule using a folder is deleted. Rules and automatic backup preferences stay on the phone. This build does not scan or transfer files or schedule jobs.
+Open **Backups → Add backup rule** to select a folder with Android’s picker. The app persists read access for saved rules and releases it when the last rule using a folder is deleted. Rules and automatic backup preferences stay on the phone. Scheduling is planned.
+
+Choose **Home → Backup Now** to review all rules, including those with automatic backup off. The scan covers visible files directly inside each chosen folder. It uses modification time, so older files copied into a folder after a successful backup can fall outside the next scan. Subfolders and dotfiles are excluded. Keep HomeCloud open after tapping **Start backup**. Counts before transfer include possible duplicates. Check **Activity Log** for results.
+
+**Stop backup** leaves completed uploads on the NAS. Run again to retry from confirmed checkpoints. Changing the folder, filter, destination or starting time gives that rule a fresh history. Avoid changing files during a transfer.
+
+For developer testing, install the sibling HomeCloud-Docker test dependencies and run `python test_loopback.py` with both repositories side by side. The test starts a temporary HTTPS server on loopback and uses synthetic data.
 
 ## Build the preview
 

@@ -31,6 +31,10 @@ private fun deviceKey(): SecretKey {
 class Pairing(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("connection", 0)
     val rules = RuleStore(app, prefs)
+    val manual = Manual(app, prefs)
+    fun backup() {
+        if (!busy && folders != null) server?.let { manual.begin(viewModelScope, it, rules.items) }
+    }
     private var server: JSONObject? = null
     var pending by mutableStateOf<JSONObject?>(null)
     var busy by mutableStateOf(false)
@@ -63,7 +67,7 @@ class Pairing(app: Application) : AndroidViewModel(app) {
     }
 
     fun refresh() {
-        if (busy) return
+        if (busy || manual.running) return
         val invite = pending
         pending = null
         busy = true
@@ -95,7 +99,8 @@ class Pairing(app: Application) : AndroidViewModel(app) {
     }
 
     fun forget() {
-        if (busy) return
+        if (busy || manual.running) return
+        manual.reset()
         prefs.edit().clear().apply()
         rules.clear()
         server = null

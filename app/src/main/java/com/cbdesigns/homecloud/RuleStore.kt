@@ -62,7 +62,13 @@ class RuleStore(context: Context, private val prefs: SharedPreferences) {
             if (!readable(rule.tree)) return false
         }
         val index = items.indexOfFirst { it.id == rule.id }
-        replace(if (index < 0) items + rule else items.toMutableList().apply { set(index, rule) })
+        // A changed selection needs a fresh server checkpoint. A rename or switch does not.
+        replace(if (index < 0) items + rule else items.toMutableList().apply {
+            val old = get(index)
+            val reset = old.tree != rule.tree || old.filter != rule.filter ||
+                old.destination != rule.destination || old.since != rule.since
+            set(index, if (reset) rule.copy(id = UUID.randomUUID().toString()) else rule)
+        })
         return true
     }
 

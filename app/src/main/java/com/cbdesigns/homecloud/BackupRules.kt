@@ -34,6 +34,10 @@ private const val custom = "From a selected date"
 
 @Composable
 fun BackupRules(state: Pairing) {
+    if (state.manual.running) {
+        ManualPanel(state)
+        return
+    }
     if (!state.paired) {
         Panel { Item(Mark.Cloud, "Pair a server first", "Scan a device QR on Home to choose backup destinations.") }
         return
@@ -52,7 +56,7 @@ fun BackupRules(state: Pairing) {
     Button({ editing = "new" }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = choices.isNotEmpty()) {
         Text("+  Add backup rule")
     }
-    Note("Rules are saved on this phone. Automatic backup is a preference for a future build. No files are transferred yet.")
+    Note("Backup Now on Home includes every rule. Automatic scheduling is planned. Only files directly inside the selected folder are included.")
     store.items.forEach { rule ->
         val dest = choices.find { it.id == rule.destination }
         val readable = store.readable(rule.tree)
@@ -163,7 +167,7 @@ private fun RuleEditor(original: Rule?, choices: List<Destination>, store: RuleS
                         Text("Automatic backup", Modifier.weight(1f))
                         Switch(auto, { auto = it })
                     }
-                    Note("Saves your preference. Transfers are not enabled yet.")
+                    Note("Scheduling is planned. Changing folder, filter, destination or start time starts a new backup history.")
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
