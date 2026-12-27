@@ -132,6 +132,12 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 
 Remote access and photo browsing are future features. The first milestone is a reliable local backup.
 
+### Automatic server discovery (planned)
+
+Use mDNS/DNS-SD on the local LAN during initial setup. Stop advertising when setup finishes. After that, advertise only while a device invitation is active, for up to five minutes. Stop on successful pairing, cancellation or expiry when no other invitation remains.
+
+Android can use discovery to find the HTTPS endpoint. Keep the setup code, administrator-issued QR invitation and certificate verification. Never advertise credentials, codes or destination details. Keep direct QR pairing available on networks that block multicast.
+
 ### Server integration
 
 Follow the [HomeCloud Docker development README](https://github.com/CBDesignS/HomeCloud-Docker/blob/development/README.md) for the API contract. Use stable destination IDs so changing a display name does not break a rule. If a destination is removed or permission is withdrawn, pause that rule and ask the user to choose again.
