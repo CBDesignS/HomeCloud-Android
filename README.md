@@ -2,11 +2,18 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**Version 0.1.7 (build 9) — automatic and per-rule backups.** On the same Wi-Fi as your NAS, choose **Scan QR Code**, allow camera access and scan the device invitation from **Devices**. Confirm the server address before pairing. This build accepts private IPv4 addresses and HTTPS only.
+**Version 0.1.8 (build 10) — download and restore.** On the same Wi-Fi as your NAS, choose **Scan QR Code**, allow camera access and scan the device invitation from **Devices**. Confirm the server address before pairing. This build accepts private IPv4 addresses and HTTPS only.
 
 Tap a destination on Home to see files directly inside it. Switch between **Grid** and **List**, sort by date or name, pull down to refresh and use **Load more** after 100 files. Tap a photo for a full-screen preview or a supported video for playback. Other files show their details. The browser cannot delete, rename or move files. It requires the matching Docker development update. Existing pairs retain access to their allowed destinations, including files from other devices in shared folders.
 
 Home lists the destinations returned by the server. Use **Refresh destinations** after changing permissions. The app encrypts the saved connection with an Android Keystore key. **Forget server** clears the local credential, rules and their folder grants. Revoke the device on the NAS separately. Demo mode uses fictional data.
+
+Open a file and tap **Save or restore**, or tap **Select** in a destination and choose several files. **Select loaded** includes only the pages already loaded. Use **Load more** to include further pages.
+
+- **Save a copy** writes original bytes to **Downloads/HomeCloud** on Android 10 and later. Android can add a number to repeated downloads.
+- **Restore to phone** opens the system folder picker. When one backup source matches the destination, the app suggests that folder. Choose a writable local folder that supports renaming. Existing filenames are skipped, even when contents differ. Embedded metadata is preserved. Android can assign a new modification time, so a restored file can be checked again on the next backup.
+
+Keep HomeCloud open. **Stop** leaves completed copies in place. Check the transfer summary or Activity Log. The NAS originals and backup checkpoints stay unchanged. A restore requires the matching Docker update. Files are never restored automatically.
 
 Open **Backups → Add backup rule** to select a folder with Android’s picker. The app persists read access for saved rules and releases it when the last rule using a folder is deleted. Choose **Save & run this rule** in the editor or **Back up this rule** on a saved rule to review that rule alone. Cancelling the review keeps the saved settings.
 

@@ -33,7 +33,7 @@ class Manual(private val app: Application, private val prefs: SharedPreferences)
         message = ""
     }
 
-    internal fun record(text: String, success: Boolean = false) {
+    internal fun record(text: String, success: Boolean = false, showOnHome: Boolean = true) {
         val time = LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMM yyyy • HH:mm"))
         log = (listOf("$time\n$text") + log).take(40)
         val edit = prefs.edit().putString("activity", JSONArray(log).toString())
@@ -42,7 +42,7 @@ class Manual(private val app: Application, private val prefs: SharedPreferences)
             edit.putString("lastSuccess", time)
         }
         edit.apply()
-        message = text
+        if (showOnHome) message = text
     }
 
     fun confirm() { approval?.complete(true) }

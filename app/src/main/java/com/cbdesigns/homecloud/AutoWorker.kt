@@ -53,7 +53,7 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         schedule.restoreIfNeeded()
         val arrival = inputData.getBoolean("arrival", false)
         if (arrival && !options.arrival) return@withContext Result.success()
-        if (manual.running) return@withContext Result.retry()
+        if (manual.running || app.restoring) return@withContext Result.retry()
         val network = schedule.network()
         if (network == null) {
             schedule.report("Waiting for Wi-Fi")

@@ -38,11 +38,12 @@ internal fun restoreServer(prefs: android.content.SharedPreferences): JSONObject
 class Pairing(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("connection", 0)
     private val cloud = app as CloudApp
+    internal val restore = Restore(cloud, viewModelScope)
     val rules = cloud.rules
     val manual = cloud.manual
     val schedule = cloud.schedule
     fun backup(only: Rule? = null) {
-        if (!busy && folders != null) server?.let {
+        if (!busy && !cloud.restoring && folders != null) server?.let {
             manual.begin(viewModelScope, it, if (only == null) rules.items else listOf(only))
         }
     }

@@ -39,7 +39,7 @@ class TransferTest {
         val server = JSONObject(File(fixture!!).readText())
         require(server.getString("url").matches(Regex("https://127[.]0[.]0[.]1:[0-9]+")))
         val rule = Rule(id = "sample", destination = "camera")
-        val bytes = ByteArray(300001) { (it % 251).toByte() }
+        val bytes = ByteArray(4194321) { (it % 251).toByte() }
         val file = Source("", "Camera + 01 & café.jpg", bytes.size.toLong(), 1000)
         fun checkpoint() = request(server, "device").getJSONObject("rules").optLong("sample", 0)
         fun send(files: List<Source>, cutoff: Long, open: (Source) -> java.io.InputStream?) =
@@ -63,6 +63,16 @@ class TransferTest {
         assertEquals(100, first.files.size)
         assertEquals(3, library.page("camera", "name", 500).files.size)
         assertEquals(file.name, first.files.first().name)
+        val restored = java.io.ByteArrayOutputStream()
+        library.original(first.files.first(), restored, Job()) {}
+        assertArrayEquals(bytes, restored.toByteArray())
+        val partial = java.io.ByteArrayOutputStream()
+        val stop = Job()
+        assertThrows(kotlinx.coroutines.CancellationException::class.java) {
+            library.original(first.files.first(), partial, stop) { stop.cancel() }
+        }
+        assertTrue(partial.size() in 1 until bytes.size)
+        assertEquals(2200L, checkpoint())
         assertTrue(runCatching { library.page("unauthorized", "name", 0) }.isFailure)
     }
 }

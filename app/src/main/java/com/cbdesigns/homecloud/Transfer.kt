@@ -41,6 +41,7 @@ private fun scan(resolver: ContentResolver, rule: Rule, previous: Long, job: Job
         while (c.moveToNext()) {
             job.ensureActive()
             val name = c.getString(display) ?: throw PairProblem("A file has no name.")
+            if (name.startsWith("homecloud-") && name.endsWith(".part") && name.length == 51) continue
             val mime = c.getString(type).orEmpty()
             if (name.startsWith(".") || mime == Document.MIME_TYPE_DIR || !accepts(rule.filter, mime)) continue
             val modified = c.getLong(date)

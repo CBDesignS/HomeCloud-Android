@@ -31,7 +31,10 @@ private fun details(file: Entry): String {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun Library(dest: Destination, client: LibraryClient, close: () -> Unit) {
+internal fun Library(dest: Destination, client: LibraryClient, restore: Restore, close: () -> Unit) {
+    var selecting by remember { mutableStateOf(false) }
+    val picked = remember { mutableStateListOf<Entry>() }
+    fun clearSelection() { picked.clear(); selecting = false }
     var grid by rememberSaveable { mutableStateOf(true) }
     var order by rememberSaveable { mutableStateOf("date") }
     var selected by remember { mutableStateOf<Entry?>(null) }
@@ -41,8 +44,8 @@ internal fun Library(dest: Destination, client: LibraryClient, close: () -> Unit
     var offset by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     val scroll = rememberLazyGridState()
-    fun reload() { offset = 0; refresh++ }
-    BackHandler { if (selected != null) selected = null else close() }
+    fun reload() { clearSelection(); offset = 0; refresh++ }
+    BackHandler { if (selected != null) selected = null else if (selecting) clearSelection() else close() }
     LaunchedEffect(order, offset, refresh) {
         loading = true
         error = null
@@ -70,19 +73,31 @@ internal fun Library(dest: Destination, client: LibraryClient, close: () -> Unit
     }
     val open = selected
     if (open != null) {
-        Viewer(open, client) { selected = null }
+        Viewer(open, client, { restore.review(client, listOf(open), dest.id) }) { selected = null }
         return
     }
     Scaffold { padding ->
         Column(Modifier.padding(padding).fillMaxSize().padding(horizontal = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(close) { Glyph(Mark.Back) }
-                Text(dest.label, Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                IconButton({ if (selecting) clearSelection() else close() }) { Glyph(Mark.Back) }
+                Text(if (selecting) "${picked.size} selected" else dest.label, Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                TextButton({ reload() }, enabled = !loading) { Text("Refresh") }
+                if (selecting) TextButton({ clearSelection() }) { Text("Cancel") }
+                else {
+                    TextButton({ selecting = true }, enabled = !result?.files.isNullOrEmpty()) { Text("Select") }
+                    TextButton({ reload() }, enabled = !loading) { Text("Refresh") }
+                }
             }
             val data = result
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (selecting) Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton({
+                    if (picked.size == data?.files?.size) picked.clear()
+                    else { picked.clear(); picked.addAll(data.orEmptyFiles()) }
+                }, Modifier.weight(1f)) { Text(if (picked.size == data?.files?.size) "Clear" else "Select loaded") }
+                Button({ restore.review(client, picked.toList(), dest.id) }, enabled = picked.isNotEmpty()) {
+                    Text("Save or restore")
+                }
+            } else Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     if (data != null) Note("${data.total} files • " +
                         Formatter.formatFileSize(LocalContext.current, data.bytes))
@@ -92,7 +107,7 @@ internal fun Library(dest: Destination, client: LibraryClient, close: () -> Unit
                 }
                 TextButton({ grid = !grid }) { Text(if (grid) "List" else "Grid") }
             }
-            PullToRefreshBox(loading && offset == 0, { reload() }, Modifier.fillMaxSize()) {
+            PullToRefreshBox(loading && offset == 0, { if (!selecting) reload() }, Modifier.fillMaxSize()) {
                 LazyVerticalGrid(if (grid) GridCells.Adaptive(106.dp) else GridCells.Fixed(1),
                     state = scroll, modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 30.dp),
@@ -103,8 +118,13 @@ internal fun Library(dest: Destination, client: LibraryClient, close: () -> Unit
                             error ?: "Files saved directly in this destination will appear here.") }
                     }
                     items(data.orEmptyFiles(), key = { it.name }) { file ->
+                        val marked = file in picked
                         val tile = Modifier.clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.surface).clickable { selected = file }
+                            .background(MaterialTheme.colorScheme.surface).clickable {
+                                if (!selecting) selected = file
+                                else if (marked) picked.remove(file) else picked.add(file)
+                            }
+                        Box {
                         if (grid) Column(tile) {
                             Artwork(file, client, false, Modifier.fillMaxWidth().aspectRatio(1f))
                             Text(file.name, Modifier.padding(8.dp), fontSize = 12.sp, maxLines = 2,
@@ -115,6 +135,9 @@ internal fun Library(dest: Destination, client: LibraryClient, close: () -> Unit
                                 Text(file.name, fontWeight = FontWeight.SemiBold)
                                 Note(details(file))
                             }
+                        }
+                        if (selecting) Checkbox(marked, null, Modifier.align(Alignment.TopEnd)
+                            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(8.dp)).padding(4.dp))
                         }
                     }
                     if (data != null && data.files.size < data.total) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -160,7 +183,7 @@ private fun Artwork(file: Entry, client: LibraryClient, large: Boolean, modifier
 }
 
 @Composable
-private fun Viewer(file: Entry, client: LibraryClient, close: () -> Unit) {
+private fun Viewer(file: Entry, client: LibraryClient, save: () -> Unit, close: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(close) { Glyph(Mark.Back, Color.White) }
@@ -169,6 +192,7 @@ private fun Viewer(file: Entry, client: LibraryClient, close: () -> Unit) {
         val area = Modifier.fillMaxWidth().weight(1f)
         if (file.kind == "video") Movie(file, client, area)
         else Artwork(file, client, true, area)
-        Text(details(file), Modifier.padding(18.dp), color = Color.White)
+        Text(details(file), Modifier.padding(horizontal = 18.dp, vertical = 8.dp), color = Color.White)
+        Button(save, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) { Text("Save or restore") }
     }
 }

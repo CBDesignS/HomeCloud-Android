@@ -52,7 +52,7 @@ def run():
             if seen != [1100, 1200, 1400, 1999, 2100, 2200]:
                 raise RuntimeError(f"Unexpected checkpoints: {seen}")
             for name in ["Camera + 01 & café.jpg", "Retry.bin"]:
-                if (storage / name).read_bytes() != bytes(i % 251 for i in range(300001)):
+                if (storage / name).read_bytes() != bytes(i % 251 for i in range(4194321)):
                     raise RuntimeError("File contents changed")
             print("Verified bytes, retries, duplicate skips, empty scan and split timestamps")
         finally:

@@ -86,6 +86,7 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
     MaterialTheme(colorScheme = colors) {
         if (pairing != null) {
             Review(pairing.manual)
+            RestoreDialogs(pairing.restore)
             val view = androidx.compose.ui.platform.LocalView.current
             DisposableEffect(pairing.manual.running, pairing.manual.automatic, view) {
                 val original = view.keepScreenOn
@@ -96,7 +97,7 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
         val destination = pairing?.folders?.find { it.id == opened }
         if (destination != null) {
             val client = remember(destination.id) { pairing.browser() }
-            Library(destination, client) { opened = null }
+            Library(destination, client, pairing.restore) { opened = null }
             return@MaterialTheme
         }
         Scaffold(bottomBar = {
@@ -143,7 +144,7 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
                                         Switch(demo, { progress = 0; setDemo(it) }, enabled = pairing?.manual?.running != true)
                                     }
                                 }
-                                Note("HomeCloud ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})  •  Automatic backups")
+                                Note("HomeCloud ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})  •  Download and restore")
                             }
                             !demo -> {
                                 if (tab == 0 && pairing != null) Connection(pairing, setDemo) { opened = it }

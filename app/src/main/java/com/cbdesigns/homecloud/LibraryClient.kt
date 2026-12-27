@@ -6,6 +6,7 @@ import android.media.MediaDataSource
 import android.media.MediaMetadataRetriever
 import android.util.LruCache
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.withPermit
 import org.json.JSONObject
 import java.io.IOException
@@ -65,6 +66,43 @@ internal class LibraryClient(private val server: JSONObject) {
             bytes.copyInto(buffer, offset, index, index + length)
             return length
         }
+    }
+
+    fun original(file: Entry, output: java.io.OutputStream, job: kotlinx.coroutines.Job, progress: (Long) -> Unit) {
+        require(file.size >= 0)
+        val buffer = ByteArray(128 * 1024)
+        var start = 0L
+        do {
+            job.ensureActive()
+            val end = start + minOf(file.size - start, 4L * 1024 * 1024) - 1
+            connected(server, "files/original?${file.query}") { http ->
+                if (file.size > 0) http.setRequestProperty("Range", "bytes=$start-$end")
+                http.setRequestProperty("Accept-Encoding", "identity")
+                http.readTimeout = 30000
+                when (http.responseCode) {
+                    401, 403 -> throw PairProblem("Access denied. Refresh the server destinations.")
+                    404 -> throw PairProblem("Original unavailable. Refresh the folder or check the NAS version.")
+                    409 -> throw PairProblem("This file changed. Refresh the folder before trying again.")
+                    200 -> if (file.size != 0L) throw IOException("Expected partial content")
+                    206 -> if (file.size == 0L || http.getHeaderField("Content-Range") != "bytes $start-$end/${file.size}")
+                        throw IOException("Unexpected range")
+                    else -> throw PairProblem("NAS returned HTTP ${http.responseCode}. Try again.")
+                }
+                if (http.contentLengthLong != end - start + 1) throw IOException("Unexpected length")
+                http.inputStream.use { input ->
+                    while (start <= end) {
+                        job.ensureActive()
+                        val n = input.read(buffer, 0, minOf(buffer.size.toLong(), end - start + 1).toInt())
+                        if (n < 1) throw IOException("Incomplete download")
+                        output.write(buffer, 0, n)
+                        start += n
+                        progress(start)
+                    }
+                    if (input.read() != -1) throw IOException("Unexpected trailing data")
+                }
+            }
+        } while (start < file.size)
+        job.ensureActive()
     }
 
     suspend fun image(file: Entry, large: Boolean): Bitmap? = workers.withPermit {
