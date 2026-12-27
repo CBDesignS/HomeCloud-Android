@@ -11,7 +11,28 @@ import java.net.URLEncoder
 
 internal data class Source(val uri: String, val name: String, val size: Long, val modified: Long)
 internal data class Plan(val rule: Rule, val files: List<Source>, val cutoff: Long, val previous: Long)
-internal data class Counts(val uploaded: Int = 0, val skipped: Int = 0)
+internal data class Counts(val uploaded: Int = 0, val skipped: Int = 0, val conflicts: Int = 0)
+
+internal fun checksum(file: Source, input: java.io.InputStream, job: Job, buffer: ByteArray): String {
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+    var size = 0L
+    while (true) {
+        job.ensureActive()
+        val count = input.read(buffer)
+        if (count < 0) break
+        size += count
+        if (count == 0 || size > file.size) throw PairProblem("File changed while checking: ${file.name}")
+        digest.update(buffer, 0, count)
+    }
+    if (size != file.size) throw PairProblem("File changed while checking: ${file.name}")
+    val hex = "0123456789abcdef"
+    return buildString {
+        for (byte in digest.digest()) {
+            append(hex[(byte.toInt() ushr 4) and 15])
+            append(hex[byte.toInt() and 15])
+        }
+    }
+}
 
 internal fun accepts(filter: String, mime: String): Boolean = when (filter) {
     "Photos" -> mime.startsWith("image/")
@@ -83,14 +104,25 @@ internal fun transfer(open: (Source) -> java.io.InputStream?, server: JSONObject
         var checkpoint = plan.previous
         do {
             job.ensureActive()
-            val end = minOf(offset + 500, plan.files.size)
+            var end = offset
+            var batchBytes = 0L
+            while (end < plan.files.size && end - offset < 500 && batchBytes < (256L shl 20)) {
+                batchBytes += plan.files[end++].size
+            }
             val part = plan.files.subList(offset, end)
             // Never confirm a timestamp whose remaining files are in a later batch.
             val through = if (end == plan.files.size) plan.cutoff
                 else maxOf(checkpoint, plan.files[end].modified - 1)
             val rows = JSONArray()
-            part.forEach { rows.put(JSONObject().put("name", it.name).put("size", it.size)
-                .put("modified_ms", it.modified)) }
+            for (file in part) {
+                job.ensureActive()
+                progress("Verifying ${file.name}", done, sent, totals)
+                val hash = open(file)?.use { checksum(file, it, job, buffer) }
+                    ?: throw PairProblem("Cannot open ${file.name}.")
+                rows.put(JSONObject().put("name", file.name).put("size", file.size)
+                    .put("modified_ms", file.modified).put("sha256", hash))
+            }
+            var conflicts = 0
             val batchStart = done
             val uploadedNames = mutableSetOf<String>()
             var confirming = false
@@ -101,14 +133,19 @@ internal fun transfer(open: (Source) -> java.io.InputStream?, server: JSONObject
                     val device = request(server, "device")
                     check(device.getString("device_id") == server.getString("device_id"))
                     val saved = device.getJSONObject("rules").optLong(plan.rule.id, 0)
-                    if (saved == through) return@retryIo Counts(uploadedNames.size, part.size - uploadedNames.size)
+                    if (saved == through) return@retryIo Counts(uploadedNames.size, part.size - uploadedNames.size, conflicts)
                     if (saved > through) throw PairProblem("Backup history changed. Review this rule again.")
                 }
                 confirming = false
                 done = batchStart
                 progress("Checking ${plan.rule.name}", done, sent, totals)
                 val batch = request(server, "files/check", JSONObject().put("rule_id", plan.rule.id)
-                    .put("destination_id", plan.rule.destination).put("through_ms", through).put("files", rows))
+                    .put("destination_id", plan.rule.destination).put("through_ms", through).put("files", rows)
+                    .put("integrity", "sha256"))
+                if (batch.optString("integrity") != "sha256")
+                    throw PairProblem("Update HomeCloud Docker for verified backups. No files in this batch were confirmed.")
+                conflicts = batch.getJSONArray("conflicts").length()
+                check(conflicts in 0..part.size)
                 val key = batch.getString("batch_id")
                 val statuses = batch.getJSONObject("files")
                 for (file in part) {
@@ -149,13 +186,14 @@ internal fun transfer(open: (Source) -> java.io.InputStream?, server: JSONObject
                 progress("Confirming ${plan.rule.name}", done, sent, totals)
                 confirming = true
                 val confirmation = request(server, "backup/complete", JSONObject().put("batch_id", key))
+                check(confirmation.getString("integrity") == "sha256")
                 val uploaded = confirmation.getInt("uploaded")
                 val skipped = confirmation.getInt("skipped")
                 check(confirmation.getLong("through_ms") == through && uploaded + skipped == part.size)
                 check(uploaded in 0..part.size && skipped in 0..part.size && uploaded <= uploadedNames.size)
-                Counts(uploadedNames.size, part.size - uploadedNames.size)
+                Counts(uploadedNames.size, part.size - uploadedNames.size, conflicts)
             }
-            totals = Counts(totals.uploaded + counts.uploaded, totals.skipped + counts.skipped)
+            totals = Counts(totals.uploaded + counts.uploaded, totals.skipped + counts.skipped, totals.conflicts + counts.conflicts)
             checkpoint = through
             offset = end
         } while (offset < plan.files.size)

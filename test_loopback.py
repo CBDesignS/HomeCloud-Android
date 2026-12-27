@@ -72,7 +72,7 @@ def run():
             gradle = sys.argv[1] if len(sys.argv) > 1 else str(root / ("gradlew.bat" if os.name == "nt" else "gradlew"))
             subprocess.run([gradle, ":app:testReleaseUnitTest", "--rerun", "--console=plain", "--tests", "*TransferTest"],
                            cwd=root, env=dict(os.environ, HOMECLOUD_TEST_FIXTURE=str(fixture)), check=True)
-            if seen[:6] != [1100, 1200, 1400, 1999, 2100, 2200] or len(seen) != 8:
+            if seen[:6] != [1100, 1200, 1400, 1999, 2100, 2200] or len(seen) != 12:
                 raise RuntimeError(f"Unexpected checkpoints: {seen}")
             if faults != {"check", "completion", "range", "upload"} or reads[:3] != [0, 4194304, 4194304]:
                 raise RuntimeError(f"Recovery scenario incomplete: {faults}, {reads}")

@@ -21,17 +21,21 @@ internal fun verifyTransfer(server: JSONObject, destination: Destination, temp: 
     val previous = before.getJSONObject("rules").optLong(TEST_RULE, 0)
     val cutoff = maxOf(System.currentTimeMillis(), previous + 1)
     val source = Source("", name, bytes.size.toLong(), cutoff)
-    fun send(last: Long, first: Boolean): Counts {
-        val plan = Plan(rule, listOf(source), cutoff, last)
-        return transfer({
-            if (!first) throw PairProblem("Duplicate check failed. No second upload was made.")
-            temp.inputStream()
-        }, server, listOf(plan), job) { _, _, _, _ -> }
+    fun send(last: Long, data: ByteArray): Counts {
+        temp.writeBytes(data)
+        val plan = Plan(rule, listOf(source.copy(size = data.size.toLong())), cutoff, last)
+        return transfer({ temp.inputStream() }, server, listOf(plan), job) { _, _, _, _ -> }
     }
     progress("Uploading test file…")
-    send(previous, true)
-    progress("Checking duplicate prevention…")
-    check(send(cutoff, false) == Counts(0, 1))
+    check(send(previous, bytes) == Counts(1, 0))
+    progress("Checking duplicates and conflicts…")
+    check(send(cutoff, bytes) == Counts(0, 1))
+    val changed = bytes.clone().also { it[0] = 'X'.code.toByte() }
+    val longer = bytes + 'Y'.code.toByte()
+    for (version in listOf(changed, longer)) {
+        check(send(cutoff, version) == Counts(1, 0, 1))
+        check(send(cutoff, version) == Counts(0, 1, 1))
+    }
     val after = request(server, "device").getJSONObject("rules")
     check(after.getLong(TEST_RULE) == cutoff)
     val prior = before.getJSONObject("rules")
@@ -39,18 +43,21 @@ internal fun verifyTransfer(server: JSONObject, destination: Destination, temp: 
     progress("Verifying original bytes…")
     val library = LibraryClient(server)
     var offset = 0
+    val expected = mutableListOf(bytes, changed, longer)
     while (true) {
         job.ensureActive()
         val page = library.page(destination.id, "date", offset)
-        val entry = page.files.find { it.name == name }
-        if (entry != null) {
-            check(entry.size == bytes.size.toLong())
+        for (entry in page.files.filter { it.name.startsWith("HomeCloud-check-$token") }) {
+            check(entry.size in bytes.size.toLong()..longer.size.toLong())
             val output = ByteArrayOutputStream()
             library.original(entry, output, job) {}
-            check(bytes.contentEquals(output.toByteArray()))
-            return name
+            val index = expected.indexOfFirst { it.contentEquals(output.toByteArray()) }
+            check(index >= 0 && (entry.name == name) == (expected[index] === bytes))
+            expected.removeAt(index)
         }
         offset += page.files.size
-        if (page.files.isEmpty() || offset >= page.total) throw PairProblem("The test file could not be listed.")
+        if (page.files.isEmpty() || offset >= page.total) break
     }
+    check(expected.isEmpty())
+    return name
 }

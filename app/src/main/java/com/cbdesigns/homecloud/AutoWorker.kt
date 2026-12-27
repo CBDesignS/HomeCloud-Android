@@ -73,6 +73,7 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         var foreground = false
         var uploaded = 0
         var skipped = 0
+        var conflicts = 0
         var issue: String? = null
         var failed = 0
         var reached = false
@@ -117,6 +118,7 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                             }
                             uploaded += result.uploaded
                             skipped += result.skipped
+                            conflicts += result.conflicts
                         } catch (e: Exception) {
                             when (e) {
                                 is CancellationException -> throw e
@@ -132,7 +134,7 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 task.await()
             }
             schedule.checked(network)
-            val summary = "$uploaded uploaded • $skipped skipped" + if (retries > 0) " • $retries retries" else ""
+            val summary = "$uploaded uploaded • $skipped identical • $conflicts conflicts kept separately" + if (retries > 0) " • $retries retries" else ""
             if (issue != null) {
                 val text = "$failed rule(s) incomplete • $summary • $issue"
                 schedule.report(text)

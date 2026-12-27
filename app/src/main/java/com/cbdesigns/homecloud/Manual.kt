@@ -82,7 +82,7 @@ class Manual(private val app: Application, private val prefs: SharedPreferences)
                 approval = CompletableDeferred()
                 review = plans.joinToString("\n\n") {
                     "${it.rule.name} → ${it.rule.label}\n${it.files.size} files • ${it.rule.filter}"
-                } + "\n\nUp to ${Formatter.formatFileSize(app, bytes)}. Existing names are skipped. Only files directly in each folder are included. Keep HomeCloud open."
+                } + "\n\nUp to ${Formatter.formatFileSize(app, bytes)}. Identical files are skipped. Different contents under the same name are saved as a separate HomeCloud copy. Only files directly in each folder are included. Keep HomeCloud open."
                 if (approval?.await() != true) return@launch
                 started = true
                 rememberRetry(requested)
@@ -93,12 +93,12 @@ class Manual(private val app: Application, private val prefs: SharedPreferences)
                         val speed = (sent * 1e9 / (System.nanoTime() - start).coerceAtLeast(1)).toLong()
                         fraction = done.toFloat() / count.coerceAtLeast(1)
                         message = "$title\n$done of $count checked • ${Formatter.formatFileSize(app, speed)}/s\n" +
-                            "${confirmed.uploaded} uploads confirmed • ${confirmed.skipped} skipped"
+                            "${confirmed.uploaded} uploads confirmed • ${confirmed.skipped} identical"
                     }
                 }
                 val label = rules.singleOrNull()?.name ?: "All rules"
                 rememberRetry(emptySet())
-                record("$label • ${results.uploaded} uploaded • ${results.skipped} skipped" +
+                record("$label • ${results.uploaded} uploaded • ${results.skipped} identical • ${results.conflicts} conflicts kept separately" +
                     if (retries > 0) " • $retries retries" else "", true)
             } catch (e: Exception) {
                 if (!job.isActive || e is CancellationException) {

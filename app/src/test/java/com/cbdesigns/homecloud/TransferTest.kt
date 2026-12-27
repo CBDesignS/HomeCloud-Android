@@ -73,16 +73,16 @@ class TransferTest {
         fun send(files: List<Source>, cutoff: Long, open: (Source) -> java.io.InputStream?) =
             transfer(open, server, listOf(Plan(rule, files, cutoff, checkpoint())), Job()) { _, _, _, _ -> }
         assertEquals(Counts(1, 0), send(listOf(file), 1100) { bytes.inputStream() })
-        assertEquals(Counts(0, 1), send(listOf(file), 1200) { error("Duplicate opened") })
+        assertEquals(Counts(0, 1), send(listOf(file), 1200) { bytes.inputStream() })
         val other = file.copy(name = "Retry.bin", modified = 1300)
         assertTrue(runCatching { send(listOf(other), 1400) { null } }.isFailure)
         assertEquals(1200L, checkpoint())
         var opened = 0
         assertEquals(Counts(0, 1), send(listOf(other), 1400) { opened++; bytes.inputStream() })
-        assertEquals(1, opened)
+        assertEquals(2, opened)
         val tied = List(501) { Source("", "equal-$it.jpg", 1, 2000) }
         assertEquals(Counts(0, 501), send(tied, 2100) {
-            error("Expected pre-existing files")
+            "x".byteInputStream()
         })
         assertEquals(2100L, checkpoint())
         assertEquals(Counts(), send(emptyList(), 2200) { error("Empty scan") })

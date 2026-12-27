@@ -160,10 +160,10 @@ internal class Diagnostics(private val app: CloudApp, private val scope: Corouti
                     finally { temp.delete() }
                 }
                 passed = true
-                status = "Passed • Upload, duplicate skip and byte comparison\n${destination.label} / $name"
+                status = "Passed • Verified original, duplicate and two conflict copies\n${destination.label} / $name"
                 app.manual.record("Transfer check passed • ${destination.label}", showOnHome = false)
             } catch (e: Exception) {
-                status = if (e is CancellationException) "Check stopped. A test file may remain."
+                status = if (e is CancellationException) "Check stopped. Test files may remain."
                     else "Check incomplete • ${failureReason(e)}"
                 app.manual.record(status, showOnHome = false)
             } finally {
@@ -193,7 +193,7 @@ internal fun DiagnosticsDialog(d: Diagnostics) {
                 if (!d.running && d.destinations.isNotEmpty()) {
                     HorizontalDivider()
                     Text("Optional transfer test", fontWeight = FontWeight.SemiBold)
-                    Note("Leaves one 4 KB text file in the destination. Checks duplicate handling and downloads the original to compare bytes. No personal files are uploaded.")
+                    Note("Leaves three 4 KB text files. Checks identical, same-size and different-size files and verifies all three downloads. No personal files are uploaded.")
                     Choice("Test destination", selected?.label ?: "Choose destination", d.destinations.map { it.label }) {
                         selected = d.destinations[it]
                     }
