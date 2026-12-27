@@ -204,8 +204,11 @@ internal fun DiagnosticsDialog(d: Diagnostics) {
                 if (d.status.isNotEmpty()) Text(d.status)
                 if (!d.running) {
                     TextButton({
-                        context.getSystemService(ClipboardManager::class.java)
-                            .setPrimaryClip(ClipData.newPlainText("HomeCloud diagnostics", d.report()))
+                        val clip = ClipData.newPlainText("HomeCloud diagnostics", d.report())
+                        clip.description.extras = android.os.PersistableBundle().apply {
+                            putBoolean("android.content.extra.IS_SENSITIVE", true)
+                        }
+                        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
                         copied = true
                     }) { Text(if (copied) "Report copied" else "Copy private report") }
                     Note("Report excludes addresses, credentials, filenames, folder names and log entries.")

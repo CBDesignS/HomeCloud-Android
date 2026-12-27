@@ -2,7 +2,11 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**Version 0.1.11 (build 13) — visual refresh.** Works with the Docker development build that supports original downloads. The reliability update requires no NAS configuration change.
+**Version 0.1.12 (build 14) — private release candidate.** No NAS migration is needed for this update.
+
+Read the [release readiness review](RELEASE_READINESS.md) and [privacy notice](PRIVACY.md). The app also includes an offline summary in **Settings → Privacy**.
+
+**Before your first backup**, choose a separate destination for each source. Files with matching names are skipped even when contents differ. Subfolders are excluded. Restore a sample and check the contents before deleting originals.
 
 ## Recover an interrupted transfer
 
@@ -31,11 +35,11 @@ Open a file and tap **Save or restore**, or tap **Select** in a destination and 
 - **Save a copy** writes original bytes to **Downloads/HomeCloud** on Android 10 and later. Android can add a number to repeated downloads.
 - **Restore to phone** opens the system folder picker. When one backup source matches the destination, the app suggests that folder. Choose a writable local folder that supports renaming. Existing filenames are skipped, even when contents differ. Embedded metadata is preserved. Android can assign a new modification time, so a restored file can be checked again on the next backup.
 
-Keep HomeCloud open. **Stop** leaves completed copies in place. Check the transfer summary or Activity Log. The NAS originals and backup checkpoints stay unchanged. A restore requires the matching Docker update. Files are never restored automatically.
+Keep HomeCloud open. **Stop** leaves completed copies in place. Check the transfer summary or Activity. The NAS originals and backup checkpoints stay unchanged. A restore requires the matching Docker update. Files are never restored automatically.
 
 Open **Backups → Add backup rule** to select a folder with Android’s picker. The app persists read access for saved rules and releases it when the last rule using a folder is deleted. Choose **Save & run this rule** in the editor or **Back up this rule** on a saved rule to review that rule alone. Cancelling the review keeps the saved settings.
 
-Choose **Home → Backup Now** to review all rules, including those with automatic backup off. The scan covers visible files directly inside each chosen folder. It uses modification time, so older files copied into a folder after a successful backup can fall outside the next scan. Subfolders and dotfiles are excluded. Keep HomeCloud open after tapping **Start backup**. Counts before transfer include possible duplicates. Check **Activity Log** for results.
+Choose **Home → Backup Now** to review all rules, including those with automatic backup off. The scan covers visible files directly inside each chosen folder. It uses modification time, so older files copied into a folder after a successful backup can fall outside the next scan. Subfolders and dotfiles are excluded. Keep HomeCloud open after tapping **Start backup**. Counts before transfer include possible duplicates. Check **Activity** for results.
 
 **Stop backup** leaves completed uploads on the NAS. Run again to retry from confirmed checkpoints. Changing the folder, filter, destination or starting time gives that rule a fresh history. Avoid changing files during a transfer.
 
@@ -74,7 +78,7 @@ The script expects the HomeCloud alias in `HomeCloud-Android.jks` and a Windows 
 
 Download the APK from [GitHub Releases](https://github.com/CBDesignS/HomeCloud-Android/releases/latest) while signed in with access to this private repository. The accompanying .sha256 file contains its checksum.
 
-Pushes to development and manual runs test and build an unsigned APK for validation. To publish, push a version tag such as `v0.1.11` on the reviewed commit matching version.properties. The [workflow](https://github.com/CBDesignS/HomeCloud-Android/actions/workflows/android.yml) checks the package, version and alignment. A separate job verifies the build checksum, signs with the permanent key, checks the certificate fingerprint and publishes the signed APK and checksum. Release tags must be unique.
+Pushes to development and manual runs test and build an unsigned APK for validation. To publish, push a version tag such as `v0.1.12` on the reviewed commit matching version.properties. The [workflow](https://github.com/CBDesignS/HomeCloud-Android/actions/workflows/android.yml) checks the package, version and alignment. A separate job verifies the build checksum, signs with the permanent key, checks the certificate fingerprint and publishes the signed APK and checksum. Release tags must be unique.
 
 The android-release environment allows version tags matching `v*`. Its encrypted secrets are HOMECLOUD_KEYSTORE_BASE64 and HOMECLOUD_KEYSTORE_PASSWORD. Restrict who can push tags and review workflow changes before tagging. Keep the offline recovery copy. Local signing remains available for recovery.
 
@@ -82,7 +86,7 @@ The android-release environment allows version tags matching `v*`. Its encrypted
 
 - Open the unpaired dashboard. Switch tabs and return with Android Back.
 - Enter demo mode. Open Backups and try both automatic backup switches.
-- Start a simulated backup and switch to Activity Log during the transfer. Check that the result appears after three files.
+- Start a simulated backup and switch to Activity during the transfer. Check that the result appears after three files.
 - Try System, Light and Dark in Settings, then reopen the app and check the preference.
 - Exit demo mode and confirm that no sample folders appear in the unpaired view.
 
@@ -148,10 +152,10 @@ Choose a light, dark or system theme in Settings.
 | --- | --- |
 | **Home** | View server connection, last successful backup, scheduling status and destinations. Choose **Backup Now** to review eligible files. |
 | **Backups** | View, add and edit rules. See which phone folders feed each destination and enable automatic backup per rule. |
-| **Activity Log** | Review the last 40 local entries, including backup results, restores and transfer tests. |
+| **Activity** | Review the last 40 local entries, including backup results, restores and transfer tests. |
 | **Settings** | Run diagnostics, adjust scheduling and notifications, choose a theme and view app information. |
 
-Home, Backups and Activity Log form the main navigation. Settings opens from the gear icon on Home.
+Home, Backups and Activity form the main navigation. Open Settings from the sliders at the top of any main tab.
 
 ## Automatic backup and battery use
 
@@ -161,7 +165,7 @@ Turn on **Automatic backup** for the rules you want in **Backups**. Open **Setti
 
 The default schedule checks on Wi-Fi connection and hourly, with a 20% minimum battery level and charging optional. Joining any Wi-Fi can trigger a check. Only the paired HTTPS certificate is accepted. Automatic requests use the active Wi-Fi network directly, without reading its name or falling back to mobile data. A VPN acting as the default network can prevent automatic backups.
 
-Android can delay WorkManager jobs. Select a different interval or an approximate daily time in Settings. Turn off **When Wi-Fi connects** for scheduled checks only. The app restores scheduling after reboot. After force-stopping it, reopen it to resume background operation. Grant notification permission for transfer progress and optional completion or failure notices. A quiet check with no new files updates the status without a success notification. Check Home for the last check and Activity Log for transfers.
+Android can delay WorkManager jobs. Select a different interval or an approximate daily time in Settings. Turn off **When Wi-Fi connects** for scheduled checks only. The app restores scheduling after reboot. After force-stopping it, reopen it to resume background operation. Grant notification permission for transfer progress and optional completion or failure notices. A quiet check with no new files updates the status without a success notification. Check Home for the last check and Activity for transfers.
 
 ## Development plan
 
@@ -174,6 +178,7 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 | 0.1.9 | Bounded retries, manual recovery, diagnostics and transfer tests implemented |
 | 0.1.10 | Manual and optional daily update checks, GitHub release link and adaptive themed icon implemented |
 | 0.1.11 | Fixed screen headers, refreshed dashboard and navigation, clearer backup cards, file selection and settings |
+| 0.1.12 | Privacy summary, device migration exclusions, pairing guidance, accessibility labels and release checks |
 | Next | Measure battery use and reliability across multiple days, Wi-Fi changes, restarts and large transfers |
 
 Remote access and advanced media management are future features.

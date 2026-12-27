@@ -176,6 +176,7 @@ private fun RuleEditor(original: Rule?, choices: List<Destination>, store: RuleS
                     Choice("NAS destination", dest?.label ?: "Choose destination", choices.map { it.label }) {
                         target = choices[it].id
                     }
+                    Note("Existing filenames are skipped even if the contents differ. Use a separate destination for each source folder.")
                     Choice("First backup", mode, modes) {
                         mode = modes[it]
                         since = if (mode == today) LocalDate.now().atStartOfDay(zone).toInstant().toEpochMilli() else 0L

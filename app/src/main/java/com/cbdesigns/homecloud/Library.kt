@@ -124,7 +124,9 @@ internal fun Library(dest: Destination, client: LibraryClient, restore: Restore,
                         val marked = file in picked
                         val tile = Modifier.clip(RoundedCornerShape(16.dp))
                             .border(if (marked) 2.dp else 1.dp, if (marked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surface).clickable {
+                            .background(MaterialTheme.colorScheme.surface)
+                            .semantics { if (selecting) this.selected = marked }
+                            .clickable(onClickLabel = if (!selecting) "Preview" else if (marked) "Deselect" else "Select") {
                                 if (!selecting) selected = file
                                 else if (marked) picked.remove(file) else picked.add(file)
                             }
@@ -190,7 +192,7 @@ private fun Artwork(file: Entry, client: LibraryClient, large: Boolean, modifier
 private fun Viewer(file: Entry, client: LibraryClient, save: () -> Unit, close: () -> Unit) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().background(Color.Black)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(close) { Glyph(Mark.Back, Color.White) }
+            IconButton(close, Modifier.semantics { contentDescription = "Close preview" }) { Glyph(Mark.Back, Color.White) }
             Text(file.name, color = Color.White, modifier = Modifier.weight(1f).padding(10.dp))
         }
         val area = Modifier.fillMaxWidth().weight(1f)

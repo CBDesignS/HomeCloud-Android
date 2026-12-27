@@ -130,7 +130,7 @@ internal fun UpdateSettings(updates: Updates) {
             Switch(updates.automatic, updates::toggle)
         }
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Note(updates.result?.message ?: "For private releases, sign in on GitHub to see the latest version.")
+            Note(updates.result?.message ?: "Checking sends a request to GitHub. For private releases, sign in on GitHub to compare versions.")
             OutlinedButton(updates::check, Modifier.fillMaxWidth(), enabled = !updates.checking) {
                 Text(if (updates.checking) "Checking…" else "Check for updates")
             }

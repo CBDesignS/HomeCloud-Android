@@ -164,6 +164,7 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
                                         }
                                     }
                                     UpdateSettings(updates)
+                                    PrivacySettings()
                                     Heading("Preview")
                                     Panel {
                                         Item(Mark.Phone, "Demo mode", "Show sample folders and activity") {
@@ -249,20 +250,25 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
 
 @Composable
 private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit, open: (String) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
-        result.contents?.let(state::scan)
+        val contents = result.contents
+        if (contents != null) state.scan(contents)
+        else if (context.checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            state.error = "Camera access is needed to scan the device QR. Allow Camera in Android Settings → Apps → HomeCloud → Permissions, then try again."
     }
     var forgetting by remember { mutableStateOf(false) }
     val folders = state.folders
     val button = Modifier.fillMaxWidth().heightIn(min = 54.dp)
     if (!state.paired) {
         Hero(if (state.busy) "Pairing…" else "Not paired", "Connect to your HomeCloud server.", "SETUP")
-        Panel { Item(Mark.Phone, "Add this phone", "On your NAS, open Devices, choose the destinations and generate a pairing QR. Scan it within five minutes.") }
+        Panel { Item(Mark.Phone, "Add this phone", "Join your NAS Wi-Fi. In the NAS dashboard, open Devices and create a pairing QR for the folders you want. Scan it within five minutes.") }
         Button({
             scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                 .setPrompt("Scan your HomeCloud device QR").setBeepEnabled(false)
                 .setOrientationLocked(false))
         }, button, enabled = !state.busy) { Text("Scan QR Code", fontSize = 16.sp) }
+        Note("The camera reads the pairing QR on this phone. Only scan a code from your own NAS. No camera images are uploaded.")
         TextButton({ setDemo(true) }, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Explore demo") }
     } else {
         Hero(state.name, state.address, when {
@@ -310,7 +316,7 @@ private fun ScreenBody(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 internal fun Heading(text: String) {
-    Text(text, Modifier.padding(top = 5.dp), fontWeight = FontWeight.Bold, fontSize = 19.sp, letterSpacing = (-.4).sp)
+    Text(text, Modifier.padding(top = 5.dp).semantics { heading() }, fontWeight = FontWeight.Bold, fontSize = 19.sp, letterSpacing = (-.4).sp)
 }
 
 @Composable
