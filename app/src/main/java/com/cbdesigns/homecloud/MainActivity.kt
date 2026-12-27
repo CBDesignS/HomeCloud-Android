@@ -125,14 +125,12 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
                                         Switch(demo, { progress = 0; setDemo(it) })
                                     }
                                 }
-                                Note("HomeCloud ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})  •  QR pairing\nMedia backup is not enabled yet.")
+                                Note("HomeCloud ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})  •  Backup rules\nTransfers are not enabled yet.")
                             }
                             !demo -> {
                                 if (tab == 0 && pairing != null) Connection(pairing, setDemo)
-                                else Panel {
-                                    if (tab == 1) Item(Mark.Folder, "No backup rules", "Folder selection and uploads are coming in a later build.")
-                                    else Item(Mark.Activity, "No activity yet", "Backup results will appear here.")
-                                }
+                                else if (tab == 1 && pairing != null) BackupRules(pairing)
+                                else Panel { Item(Mark.Activity, "No activity yet", "Backup results will appear here.") }
                             }
                             else -> {
                                 if (tab == 0) {
@@ -235,7 +233,7 @@ private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit) {
                     Item(Mark.Folder, folder.label, "Available for backup")
                 }
             }
-            Note("No files have been uploaded. Backup rules are coming in a later build.")
+            Note("Backup rules: ${state.rules.items.size}. Open Backups to manage them. Transfers are not enabled yet.")
         }
         OutlinedButton({ state.refresh() }, button, enabled = !state.busy) { Text("Refresh destinations") }
         TextButton({ forgetting = true }, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Forget server") }
@@ -250,23 +248,23 @@ private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit) {
     }
     if (forgetting) AlertDialog(onDismissRequest = { forgetting = false },
         title = { Text("Forget this server?") },
-        text = { Text("This removes the credential from your phone. Remove the device on the NAS to revoke access. Your files stay in place.") },
+        text = { Text("This clears the phone’s pairing, backup rules and folder permissions. Remove the device on the NAS to revoke access. Your files stay in place.") },
         confirmButton = { TextButton({ forgetting = false; state.forget() }) { Text("Forget") } },
         dismissButton = { TextButton({ forgetting = false }) { Text("Cancel") } })
 }
 
 @Composable
-private fun Heading(text: String) {
+internal fun Heading(text: String) {
     Text(text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
 }
 
 @Composable
-private fun Note(text: String) {
+internal fun Note(text: String) {
     Text(text, color = palette.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable
-private fun Panel(content: @Composable ColumnScope.() -> Unit) {
+internal fun Panel(content: @Composable ColumnScope.() -> Unit) {
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(21.dp)) { Column(content = content) }
 }
 
@@ -274,7 +272,7 @@ private fun Panel(content: @Composable ColumnScope.() -> Unit) {
 private fun DividerLine() = HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = palette.onSurface.copy(alpha = .09f))
 
 @Composable
-private fun Item(mark: Mark, name: String, detail: String, end: @Composable () -> Unit = {}) {
+internal fun Item(mark: Mark, name: String, detail: String, end: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(42.dp).background(palette.primaryContainer, RoundedCornerShape(14.dp)),
