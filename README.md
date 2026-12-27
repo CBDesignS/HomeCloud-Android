@@ -97,7 +97,7 @@ HomeCloud is a **one-way backup** from phone to server. It does not mirror delet
 | What happens | Expected result |
 | --- | --- |
 | You take a new photo | The next eligible backup sends it to the chosen destination. |
-| A file with the same name already exists there | Skip it, even if its contents differ. Never overwrite it or add a numbered suffix. |
+| A file with the same name already exists there | Verify size and SHA-256. Skip identical content and preserve differing content in a separate HomeCloud copy. |
 | You delete a backed-up photo from your phone | The server copy stays. HomeCloud leaves the phone copy deleted. |
 | You delete or move a backed-up photo on the server | The next incremental backup leaves it alone. |
 | A transfer fails | Keep the previous successful backup time and retry outstanding files. |
