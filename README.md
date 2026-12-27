@@ -2,7 +2,25 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**Version 0.1.8 (build 10) — download and restore.** On the same Wi-Fi as your NAS, choose **Scan QR Code**, allow camera access and scan the device invitation from **Devices**. Confirm the server address before pairing. This build accepts private IPv4 addresses and HTTPS only.
+**Version 0.1.9 (build 11) — retries and diagnostics.** Works with the Docker development build that supports original downloads. The reliability update requires no NAS configuration change.
+
+## Recover an interrupted transfer
+
+HomeCloud retries temporary network errors and HTTP 408, 500, 502, 503 and 504 up to twice per operation, after approximately one and three seconds. Certificate, permission and storage problems need attention. For a failed automatic run, Android can queue up to two further attempts, subject to Wi-Fi, battery and scheduling conditions.
+
+- **Backups** recheck the same filenames after interruption. If an upload reached the NAS but its reply was lost, the existing file can appear as skipped. A lost batch confirmation is checked against the device's saved rule history. Incomplete files restart from the beginning.
+- **Manual recovery** uses **Home → Review interrupted backup** to review the original rules again. If a rule changed or was removed, use **Backups** to select the current rule. The review never starts a manual upload on its own.
+- **Downloads and restores** retry the failed range in memory before writing it. Closing the app or stopping the transfer ends that session. Start again to recover unfinished files. Completed copies remain in place.
+
+## Diagnostics
+
+Open **Settings → Diagnostics** to check Wi-Fi, power, phone storage, notifications, the next eligible scheduled run, folder access, the NAS certificate, device authentication, destinations and rule checkpoints. **Copy private report** copies a summary to the clipboard. It excludes credentials, addresses, names of folders and files, and raw logs. Review it before sharing.
+
+**Test transfer** is optional and writes one small text file. Choose a test destination such as Mobile Files, then tap **Test transfer**. The phone creates a synthetic file, checks that a duplicate is skipped, downloads the original and compares every byte. The file stays on the NAS. The test uses its own checkpoint and can update the NAS dashboard's last backup time. It never adds a normal backup rule.
+
+## Get started
+
+On the same Wi-Fi as your NAS, choose **Scan QR Code**, allow camera access and scan the device invitation from **Devices**. Confirm the server address before pairing. This build accepts private IPv4 addresses and HTTPS only.
 
 Tap a destination on Home to see files directly inside it. Switch between **Grid** and **List**, sort by date or name, pull down to refresh and use **Load more** after 100 files. Tap a photo for a full-screen preview or a supported video for playback. Other files show their details. The browser cannot delete, rename or move files. It requires the matching Docker development update. Existing pairs retain access to their allowed destinations, including files from other devices in shared folders.
 
@@ -21,9 +39,18 @@ Choose **Home → Backup Now** to review all rules, including those with automat
 
 **Stop backup** leaves completed uploads on the NAS. Run again to retry from confirmed checkpoints. Changing the folder, filter, destination or starting time gives that rule a fresh history. Avoid changing files during a transfer.
 
-For developer testing, install the sibling HomeCloud-Docker test dependencies and run `python test_loopback.py` with both repositories side by side. The test starts a temporary HTTPS server on loopback and uses synthetic data.
+## Test without a NAS
 
-## Build the preview
+Place the two development checkouts side by side as `HomeCloud-Android` and `HomeCloud-Docker`. From the Android directory, use Python 3.12 with the Android build tools described below.
+
+```sh
+python -m pip install -r ../HomeCloud-Docker/requirements-test.txt
+python test_loopback.py
+```
+
+The temporary HTTPS fixture uses generated files and a disposable device. It simulates unavailable service responses, lost upload and completion replies, and an interrupted multi-range download. It verifies bytes, cancellation, duplicate handling, certificate rejection and the 500-file batch boundary. Without this fixture the regular Gradle unit tests skip the loopback case.
+
+## Build the app
 
 Open the project in Android Studio with Android SDK 35, Build Tools 35.0.0, Gradle 8.11.1 and JDK 17 or 21. Run the app module or run `gradle :app:assembleDebug` from the project root. The locally signed debug package appears at `app/build/outputs/apk/debug/app-debug.apk`. Install on Android 8.0 or later.
 
@@ -39,7 +66,7 @@ The script expects the HomeCloud alias in `HomeCloud-Android.jks` and a Windows 
 
 ### GitHub Actions and local signing
 
-Push to `development` or push a matching version tag such as `v0.1.2`. The [Android workflow](https://github.com/CBDesignS/HomeCloud-Android/actions) builds an unsigned release with Java 21 and the Gradle wrapper. It checks the package ID, version and ZIP alignment. The unsigned APK is available as an artifact for 14 days. No release credentials are needed on GitHub.
+Push to `development` or push a matching version tag such as `v0.1.9`. The [Android workflow](https://github.com/CBDesignS/HomeCloud-Android/actions) runs the standalone unit tests and builds an unsigned release with Java 21 and the Gradle wrapper. It checks the package ID, version and ZIP alignment. The unsigned APK is available as an artifact for 14 days. No release credentials are needed on GitHub.
 
 Review the source commit and run result before signing. Download the artifact ZIP and copy the **APK SHA-256** from the build summary. On the signing PC, use the matching version of this project and run the following command with the ZIP path and hash substituted.
 
@@ -49,17 +76,13 @@ Review the source commit and run result before signing. Download the artifact ZI
 
 The script checks the APK inside the archive, verifies its package and version against local settings, signs it and validates the certificate. Install or distribute only the verified `HomeCloud-Android-<version>.apk` in `build/signed/`. Publishing is manual. Running the script without an artifact still builds locally.
 
-### Preview checks
+### Demo checks
 
 - Open the unpaired dashboard. Switch tabs and return with Android Back.
-- Enter demo mode. Open Manage and try both automatic backup switches.
+- Enter demo mode. Open Backups and try both automatic backup switches.
 - Start a simulated backup and switch to Activity Log during the transfer. Check that the result appears after three files.
 - Try System, Light and Dark in Settings, then reopen the app and check the preference.
 - Exit demo mode and confirm that no sample folders appear in the unpaired view.
-
-## Planned features
-
-The first version will work over HTTPS on your local network. No subscription, adverts, external account or third-party cloud storage will be required. You choose the phone folders and the server destinations. No device model, network address, port or storage path is hardcoded.
 
 ## How backup works
 
@@ -117,14 +140,14 @@ A new rule or newly paired device starts its own history. Choosing all existing 
 
 ## App layout
 
-The app will use the same colours and simple controls as the Docker dashboard, with light, dark and system themes.
+Choose a light, dark or system theme in Settings.
 
 | Screen | What you'll find |
 | --- | --- |
-| **Home** | Server name, connection status, last successful backup, pending file count and **Backup Now**. During a transfer, show the current filename, progress, remaining files and speed. |
+| **Home** | View server connection, last successful backup, scheduling status and destinations. Choose **Backup Now** to review eligible files. |
 | **Backups** | View, add and edit rules. See which phone folders feed each destination and enable automatic backup per rule. |
-| **Activity Log** | See uploads, skipped files, completed backups, failures and retries. Include timestamps, file counts and transfer totals. |
-| **Settings** | Test the connection, pair again, adjust scheduling and notifications, choose a theme, manage local log retention and view app information. |
+| **Activity Log** | Review the last 40 local entries, including backup results, restores and transfer tests. |
+| **Settings** | Run diagnostics, adjust scheduling and notifications, choose a theme and view app information. |
 
 Home, Backups and Activity Log form the main navigation. Settings opens from the gear icon on Home.
 
@@ -142,14 +165,12 @@ Android can delay WorkManager jobs. Select a different interval or an approximat
 
 Build a native Android app with Kotlin and Jetpack Compose. Use the `development` branch for work in progress and test each stage on a physical phone.
 
-1. Establish the project, branding, navigation and dashboard.
-2. Implement QR scanning, certificate verification and secure device pairing.
-3. Fetch permitted destinations and handle changed or revoked access.
-4. Add phone folder selection, file filters and backup rules.
-5. Upload sample files manually and show progress.
-6. Test duplicate names, interrupted transfers, retries and independent backup times.
-7. Add scheduled backups, notifications and the Activity Log.
-8. Measure battery use and test reliability over several days.
+| Milestone | Status |
+| --- | --- |
+| 0.1.2–0.1.5 | Dashboard, signing, pairing, destination permissions, rules and manual uploads implemented |
+| 0.1.6–0.1.8 | Browsing, automatic backups, downloads and restores implemented |
+| 0.1.9 | Bounded retries, manual recovery, diagnostics and transfer tests implemented |
+| Next | Measure battery use and reliability across multiple days, Wi-Fi changes, restarts and large transfers |
 
 Remote access and advanced media management are future features.
 

@@ -53,7 +53,7 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         schedule.restoreIfNeeded()
         val arrival = inputData.getBoolean("arrival", false)
         if (arrival && !options.arrival) return@withContext Result.success()
-        if (manual.running || app.restoring) return@withContext Result.retry()
+        if (manual.running || app.restoring || app.testing) return@withContext Result.retry()
         val network = schedule.network()
         if (network == null) {
             schedule.report("Waiting for Wi-Fi")
@@ -76,6 +76,11 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         var issue: String? = null
         var failed = 0
         var reached = false
+        var retries = 0
+        val retry: (Int) -> Unit = {
+            retries++
+            manual.message = "Automatic • Connection interrupted. Retry $it of 2"
+        }
         val io = Dispatchers.IO + backupNetwork.asContextElement(network)
         try {
             supervisorScope {
@@ -87,7 +92,7 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                         job.ensureActive()
                         if (schedule.network() != network) throw IOException("Wi-Fi changed")
                         try {
-                            val plan = withContext(io) { prepare(resolver, server, listOf(rule), job).single() }
+                            val plan = withContext(io) { prepare(resolver, server, listOf(rule), job, retry).single() }
                             reached = true
                             if (plan.files.isEmpty()) continue
                             if (!foreground) {
@@ -100,7 +105,7 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                             }
                             var updated = 0L
                             val result = withContext(io) {
-                                transfer({ resolver.openInputStream(Uri.parse(it.uri)) }, server, listOf(plan), job) { title, done, _, _ ->
+                                transfer({ resolver.openInputStream(Uri.parse(it.uri)) }, server, listOf(plan), job, retry) { title, done, _, _ ->
                                     manual.message = "Automatic • ${rule.name}\n$title\n$done of ${plan.files.size} checked"
                                     manual.fraction = done.toFloat() / plan.files.size
                                     val now = SystemClock.elapsedRealtime()
@@ -127,7 +132,7 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 task.await()
             }
             schedule.checked(network)
-            val summary = "$uploaded uploaded • $skipped skipped"
+            val summary = "$uploaded uploaded • $skipped skipped" + if (retries > 0) " • $retries retries" else ""
             if (issue != null) {
                 val text = "$failed rule(s) incomplete • $summary • $issue"
                 schedule.report(text)
@@ -139,6 +144,7 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 if (options.successes) notify(OUTCOME, summary)
             } else {
                 schedule.report("Up to date")
+                if (retries > 0) manual.record("Automatic • Connection recovered after $retries retries", showOnHome = false)
                 manual.message = ""
             }
             Result.success()
@@ -148,19 +154,21 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             manual.record("Automatic backup stopped. Confirmed batches are saved.")
             Result.success()
         } catch (e: Exception) {
-            val waiting = !reached && e is IOException && e !is SSLException
+            val waiting = !reached && temporary(e) && e !is TemporaryResponse
+            val retryLater = temporary(e) && runAttemptCount < 2
             val text = when {
                 waiting -> "Waiting for the paired NAS on Wi-Fi"
                 e is SSLException -> "Could not verify the NAS certificate."
+                e is TemporaryResponse -> "NAS temporarily unavailable (HTTP ${e.code})."
                 e is IOException -> "Connection interrupted. Confirmed batches are saved."
                 else -> "Check pairing and folder access, then retry."
             }
-            schedule.report(text)
+            schedule.report(if (retryLater) "$text • Retry queued" else text)
             if (!waiting) {
                 manual.record("Automatic backup incomplete • $text")
-                if (options.errors) notify(OUTCOME, text, true)
+                if (options.errors && !retryLater) notify(OUTCOME, text, true)
             } else manual.message = ""
-            if (e is IOException && e !is SSLException && runAttemptCount < 2) Result.retry() else Result.success()
+            if (retryLater) Result.retry() else Result.success()
         } finally {
             schedule.current = null
             manual.automatic = false

@@ -32,29 +32,54 @@ def run():
         (config / "devices.json").write_text(json.dumps(registry))
         app = create_app(config, storage)
         seen = []
+        faults = set()
+        reads = []
+
+        @app.before_request
+        def transient_check():
+            from flask import request
+            if request.path == "/api/v1/files/check" and "check" not in faults:
+                faults.add("check")
+                return {"error": "try again"}, 503
 
         @app.after_request
         def checkpoints(response):
             from flask import request
             if request.path == "/api/v1/backup/complete" and response.status_code == 200:
                 seen.append(response.get_json()["through_ms"])
+                if "completion" not in faults:
+                    # Commit succeeded, but the client never saw the acknowledgement.
+                    faults.add("completion")
+                    return app.response_class(status=502)
+            if request.path == "/api/v1/files/original" and response.status_code == 206:
+                start = request.range.ranges[0][0]
+                reads.append(start)
+                if start > 0 and "range" not in faults:
+                    faults.add("range")
+                    return app.response_class(status=503)
+            if request.path == "/api/v1/files/upload" and request.args.get("name") == "Retry.bin" and response.status_code == 201:
+                if "upload" not in faults:
+                    faults.add("upload")
+                    return app.response_class(status=502)
             return response
 
         local = make_server("127.0.0.1", 0, app, ssl_context=(cert, key), request_handler=Quiet)
         fixture = config / "test.json"
-        fixture.write_text(json.dumps(dict(url=f"https://127.0.0.1:{local.server_port}", token=token,
+        fixture.write_text(json.dumps(dict(url=f"https://127.0.0.1:{local.server_port}", token=token, device_id="test",
             sha256=hashlib.sha256(ssl.PEM_cert_to_DER_cert(Path(cert).read_text())).hexdigest())))
         Thread(target=local.serve_forever, daemon=True).start()
         try:
             gradle = sys.argv[1] if len(sys.argv) > 1 else str(root / ("gradlew.bat" if os.name == "nt" else "gradlew"))
             subprocess.run([gradle, ":app:testReleaseUnitTest", "--rerun", "--console=plain", "--tests", "*TransferTest"],
                            cwd=root, env=dict(os.environ, HOMECLOUD_TEST_FIXTURE=str(fixture)), check=True)
-            if seen != [1100, 1200, 1400, 1999, 2100, 2200]:
+            if seen[:6] != [1100, 1200, 1400, 1999, 2100, 2200] or len(seen) != 8:
                 raise RuntimeError(f"Unexpected checkpoints: {seen}")
+            if faults != {"check", "completion", "range", "upload"} or reads[:3] != [0, 4194304, 4194304]:
+                raise RuntimeError(f"Recovery scenario incomplete: {faults}, {reads}")
             for name in ["Camera + 01 & café.jpg", "Retry.bin"]:
                 if (storage / name).read_bytes() != bytes(i % 251 for i in range(4194321)):
                     raise RuntimeError("File contents changed")
-            print("Verified bytes, retries, duplicate skips, empty scan and split timestamps")
+            print("Verified lost upload and completion replies, range retry, transfer diagnostics, bytes, duplicates and split timestamps")
         finally:
             local.shutdown()
             local.server_close()

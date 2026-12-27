@@ -8,6 +8,34 @@ import org.junit.Test
 import java.io.File
 
 class TransferTest {
+    @Test fun retriesAreBounded() {
+        val events = mutableListOf<Int>()
+        var attempts = 0
+        assertThrows(TemporaryResponse::class.java) {
+            retryIo(Job(), { events.add(it) }, {}) { attempts++; throw TemporaryResponse(503) }
+        }
+        assertEquals(3, attempts)
+        assertEquals(listOf(1, 2), events)
+        assertTrue(temporary(java.net.SocketTimeoutException()))
+        assertFalse(temporary(javax.net.ssl.SSLHandshakeException("untrusted")))
+        assertFalse(temporary(java.io.FileNotFoundException()))
+        assertFalse(temporary(PairProblem("not authorised")))
+        for (status in listOf(401, 403, 409, 507)) checkTemporary(status)
+    }
+
+    @Test fun stopDuringBackoff() {
+        val job = Job()
+        var attempts = 0
+        assertThrows(kotlinx.coroutines.CancellationException::class.java) {
+            retryIo(job, {}, { job.cancel() }) { attempts++; throw java.net.SocketTimeoutException() }
+        }
+        assertEquals(1, attempts)
+    }
+
+    @Test fun restoreNames() {
+        listOf(".hidden", "../bad", "a/b", "a:b", "A".repeat(256)).forEach { assertFalse(validRestoreName(it)) }
+        assertTrue(validRestoreName("Café + beach.png"))
+    }
     @Test fun scheduleOnlyIncludesOptedInRules() {
         val selected = Rule(name = "Photos", automatic = true)
         val others = listOf(Rule(name = "Private"), selected, Rule(name = "Music"))
@@ -49,7 +77,9 @@ class TransferTest {
         val other = file.copy(name = "Retry.bin", modified = 1300)
         assertTrue(runCatching { send(listOf(other), 1400) { null } }.isFailure)
         assertEquals(1200L, checkpoint())
-        assertEquals(Counts(1, 0), send(listOf(other), 1400) { bytes.inputStream() })
+        var opened = 0
+        assertEquals(Counts(0, 1), send(listOf(other), 1400) { opened++; bytes.inputStream() })
+        assertEquals(1, opened)
         val tied = List(501) { Source("", "equal-$it.jpg", 1, 2000) }
         assertEquals(Counts(0, 501), send(tied, 2100) {
             error("Expected pre-existing files")
@@ -74,5 +104,13 @@ class TransferTest {
         assertTrue(partial.size() in 1 until bytes.size)
         assertEquals(2200L, checkpoint())
         assertTrue(runCatching { library.page("unauthorized", "name", 0) }.isFailure)
+        val wrongPin = JSONObject(server.toString()).put("sha256", "0".repeat(64))
+        assertThrows(javax.net.ssl.SSLException::class.java) { request(wrongPin, "device") }
+        val test = File.createTempFile("hc-test", ".txt")
+        try {
+            val name = verifyTransfer(server, Destination("camera", "Fixture"), test, Job()) {}
+            assertTrue(name.startsWith("HomeCloud-check-"))
+            assertEquals(2200L, checkpoint())
+        } finally { test.delete() }
     }
 }

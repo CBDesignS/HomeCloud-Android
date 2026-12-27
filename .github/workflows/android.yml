@@ -20,8 +20,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Build unsigned release
-        run: bash gradlew --no-daemon :app:assembleRelease
+      - name: Run unit tests and build unsigned release
+        run: bash gradlew --no-daemon :app:testReleaseUnitTest :app:assembleRelease
       - name: Check package, version and alignment
         id: check
         shell: bash

@@ -90,7 +90,9 @@ internal fun request(server: JSONObject, endpoint: String, payload: JSONObject? 
             http.setRequestProperty("Content-Type", "application/json")
             http.outputStream.use { it.write(body) }
         }
-        when (val status = http.responseCode) {
+        val status = http.responseCode
+        if (!pairing) checkTemporary(status)
+        when (status) {
             200, 201 -> JSONObject(http.inputStream.bufferedReader().use {
                 val result = StringBuilder()
                 val buf = CharArray(4096)

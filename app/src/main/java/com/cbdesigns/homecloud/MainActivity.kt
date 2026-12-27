@@ -87,6 +87,7 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
         if (pairing != null) {
             Review(pairing.manual)
             RestoreDialogs(pairing.restore)
+            DiagnosticsDialog(pairing.diagnostics)
             val view = androidx.compose.ui.platform.LocalView.current
             DisposableEffect(pairing.manual.running, pairing.manual.automatic, view) {
                 val original = view.keepScreenOn
@@ -127,6 +128,12 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
                         }
                         when {
                             settings -> {
+                                if (!demo && pairing != null) {
+                                    OutlinedButton({ pairing.diagnostics.show() },
+                                        Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !pairing.busy) {
+                                        Text("Diagnostics")
+                                    }
+                                }
                                 if (!demo && pairing?.paired == true) AutomationSettings(pairing)
                                 Heading("Appearance")
                                 Panel {
@@ -144,7 +151,7 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
                                         Switch(demo, { progress = 0; setDemo(it) }, enabled = pairing?.manual?.running != true)
                                     }
                                 }
-                                Note("HomeCloud ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})  •  Download and restore")
+                                Note("HomeCloud ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})  •  Diagnostics")
                             }
                             !demo -> {
                                 if (tab == 0 && pairing != null) Connection(pairing, setDemo) { opened = it }

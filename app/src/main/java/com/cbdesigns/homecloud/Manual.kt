@@ -23,11 +23,18 @@ class Manual(private val app: Application, private val prefs: SharedPreferences)
     var message by mutableStateOf("")
     var fraction by mutableFloatStateOf(0f)
     var last by mutableStateOf(prefs.getString("lastSuccess", null))
+    var retryIds by mutableStateOf(prefs.getStringSet("retryRules", emptySet()).orEmpty().toSet())
+        private set
+    private fun rememberRetry(ids: Set<String>) {
+        retryIds = ids
+        prefs.edit().putStringSet("retryRules", ids).apply()
+    }
     var log by mutableStateOf(JSONArray(prefs.getString("activity", "[]")!!).let { a ->
         List(a.length()) { a.getString(it) }
     })
 
     fun reset() {
+        rememberRetry(emptySet())
         last = null
         log = emptyList()
         message = ""
@@ -62,8 +69,14 @@ class Manual(private val app: Application, private val prefs: SharedPreferences)
             val job = coroutineContext.job
             val resolver = app.contentResolver
             var started = false
+            val requested = rules.map { it.id }.toSet()
+            var retries = 0
+            val retry: (Int) -> Unit = {
+                retries++
+                message = "Connection interrupted • Retry $it of 2"
+            }
             try {
-                val plans = withContext(Dispatchers.IO) { prepare(resolver, server, rules, job) }
+                val plans = withContext(Dispatchers.IO) { prepare(resolver, server, rules, job, retry) }
                 val count = plans.sumOf { it.files.size }
                 val bytes = plans.sumOf { p -> p.files.sumOf { it.size } }
                 approval = CompletableDeferred()
@@ -72,10 +85,11 @@ class Manual(private val app: Application, private val prefs: SharedPreferences)
                 } + "\n\nUp to ${Formatter.formatFileSize(app, bytes)}. Existing names are skipped. Only files directly in each folder are included. Keep HomeCloud open."
                 if (approval?.await() != true) return@launch
                 started = true
+                rememberRetry(requested)
                 review = null
                 val start = System.nanoTime()
                 val results = withContext(Dispatchers.IO) {
-                    transfer({ resolver.openInputStream(android.net.Uri.parse(it.uri)) }, server, plans, job) { title, done, sent, confirmed ->
+                    transfer({ resolver.openInputStream(android.net.Uri.parse(it.uri)) }, server, plans, job, retry) { title, done, sent, confirmed ->
                         val speed = (sent * 1e9 / (System.nanoTime() - start).coerceAtLeast(1)).toLong()
                         fraction = done.toFloat() / count.coerceAtLeast(1)
                         message = "$title\n$done of $count checked • ${Formatter.formatFileSize(app, speed)}/s\n" +
@@ -83,19 +97,16 @@ class Manual(private val app: Application, private val prefs: SharedPreferences)
                     }
                 }
                 val label = rules.singleOrNull()?.name ?: "All rules"
-                record("$label • ${results.uploaded} uploaded • ${results.skipped} skipped", true)
+                rememberRetry(emptySet())
+                record("$label • ${results.uploaded} uploaded • ${results.skipped} skipped" +
+                    if (retries > 0) " • $retries retries" else "", true)
             } catch (e: Exception) {
                 if (!job.isActive || e is CancellationException) {
                     if (started) record("Backup stopped. Confirmed batches are saved. Run again to resume.")
                     else message = ""
                 } else {
-                    val reason = when (e) {
-                        is PairProblem -> e.detail
-                        is SecurityException, is java.io.FileNotFoundException -> "Check phone folder access and select the folder again."
-                        is javax.net.ssl.SSLException -> "Secure connection failed. Check the NAS certificate."
-                        is java.io.IOException -> "Check Wi-Fi, NAS and phone file access, then retry."
-                        else -> "Unexpected response or folder data. Refresh destinations and retry."
-                    }
+                    rememberRetry(requested)
+                    val reason = failureReason(e)
                     record("Backup incomplete • $reason")
                 }
             } finally {
@@ -119,6 +130,9 @@ fun ManualPanel(state: Pairing) {
     } else {
         Button({ state.backup() }, Modifier.fillMaxWidth().heightIn(min = 54.dp), enabled = count > 0) {
             Text("Backup Now")
+        }
+        if (manual.retryIds.isNotEmpty() && manual.retryIds.all { id -> state.rules.items.any { it.id == id } }) {
+            OutlinedButton({ state.retryManual() }, Modifier.fillMaxWidth()) { Text("Review interrupted backup") }
         }
     }
     if (manual.message.isNotEmpty()) Text(manual.message)

@@ -117,6 +117,7 @@ internal class Restore(private val app: CloudApp, private val scope: CoroutineSc
             val job = coroutineContext.job
             val resolver = app.contentResolver
             var outcome = "Complete"
+            var retries = 0
             try {
                 withContext(Dispatchers.IO) {
                     val existing = tree?.let { resolver.names(it) }
@@ -128,7 +129,10 @@ internal class Restore(private val app: CloudApp, private val scope: CoroutineSc
                         } else {
                             progress = Progress(file.name, i + 1, count, done, total)
                             val copy: (OutputStream) -> Unit = { output ->
-                                request.client.original(file, output, job) { n ->
+                                request.client.original(file, output, job, { attempt ->
+                                    retries++
+                                    progress = Progress("Retry $attempt of 2 • ${file.name}", i + 1, count, done, total)
+                                }) { n ->
                                     progress = Progress(file.name, i + 1, count, done + n, total)
                                 }
                             }
@@ -149,7 +153,8 @@ internal class Restore(private val app: CloudApp, private val scope: CoroutineSc
                 }
             } finally {
                 val action = if (tree == null) "Download" else "Restore"
-                val text = "$action • $outcome\n$saved saved • $skipped skipped • ${count - saved - skipped} remaining\n$target"
+                val text = "$action • $outcome\n$saved saved • $skipped skipped • ${count - saved - skipped} remaining\n$target" +
+                    if (retries > 0) "\nRetries: $retries" else ""
                 app.manual.record(text, showOnHome = false)
                 result = text
                 progress = null

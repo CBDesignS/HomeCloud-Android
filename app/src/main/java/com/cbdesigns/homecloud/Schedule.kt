@@ -11,6 +11,7 @@ import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
 
 class CloudApp : Application() {
+    var testing by mutableStateOf(false)
     var restoring by mutableStateOf(false)
     val prefs by lazy { getSharedPreferences("connection", MODE_PRIVATE) }
     val schedule by lazy { Schedule(this, prefs) }
@@ -96,6 +97,10 @@ class Schedule(private val app: CloudApp, private val prefs: SharedPreferences) 
         configure()
         app.getSystemService(NotificationManager::class.java).cancelAll()
     }
+
+    fun nextCheck(): Long? = manager.getWorkInfosForUniqueWork(TIMER)
+        .get(4, TimeUnit.SECONDS).firstOrNull { !it.state.isFinished }?.nextScheduleTimeMillis
+        ?.takeIf { it > 0 && it != Long.MAX_VALUE }
 
     private fun constraints(): Constraints {
         val builder = Constraints.Builder().setRequiresCharging(options.charging)

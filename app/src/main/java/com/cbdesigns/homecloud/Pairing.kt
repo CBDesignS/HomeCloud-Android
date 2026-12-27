@@ -39,15 +39,21 @@ class Pairing(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("connection", 0)
     private val cloud = app as CloudApp
     internal val restore = Restore(cloud, viewModelScope)
+    internal val diagnostics = Diagnostics(cloud, viewModelScope)
     val rules = cloud.rules
     val manual = cloud.manual
     val schedule = cloud.schedule
     fun backup(only: Rule? = null) {
-        if (!busy && !cloud.restoring && folders != null) server?.let {
+        if (!busy && !cloud.restoring && !cloud.testing && folders != null) server?.let {
             manual.begin(viewModelScope, it, if (only == null) rules.items else listOf(only))
         }
     }
     private var server: JSONObject? = null
+    fun retryManual() {
+        val selection = rules.items.filter { it.id in manual.retryIds }
+        if (!busy && !cloud.restoring && folders != null && selection.size == manual.retryIds.size)
+            server?.let { manual.begin(viewModelScope, it, selection) }
+    }
     internal fun browser() = LibraryClient(checkNotNull(server))
     var pending by mutableStateOf<JSONObject?>(null)
     var busy by mutableStateOf(false)
@@ -105,7 +111,8 @@ class Pairing(app: Application) : AndroidViewModel(app) {
     }
 
     fun forget() {
-        if (busy || manual.running) return
+        if (busy || manual.running || cloud.testing) return
+        diagnostics.clear()
         manual.reset()
         schedule.reset()
         prefs.edit().clear().apply()
