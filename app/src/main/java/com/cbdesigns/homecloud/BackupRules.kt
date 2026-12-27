@@ -54,11 +54,12 @@ fun BackupRules(state: Pairing) {
         Item(Mark.Folder, "Create your first rule", "Choose a phone folder, which files to include and where to back them up.")
     }
     Button({ editing = "new" }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = choices.isNotEmpty()) {
-        Text("+  Add backup rule")
+        Text("＋  Add backup rule")
     }
-    Note("Backup Now on Home includes every rule. Only files directly inside each folder are included.")
+    Note("Backup Now runs all rules. Subfolders are excluded.")
     if (!state.schedule.options.enabled) Note("Automatic backups are off in Settings.")
     if (state.manual.message.isNotEmpty()) Note(state.manual.message)
+    if (store.items.isNotEmpty()) Heading("Your rules (${store.items.size})")
     store.items.forEach { rule ->
         val dest = choices.find { it.id == rule.destination }
         val readable = store.readable(rule.tree)
@@ -70,7 +71,8 @@ fun BackupRules(state: Pairing) {
         }
         Panel {
             Item(Mark.Folder, rule.name, folderName(rule.tree) + "\n→ " + (dest?.label ?: rule.label))
-            Column(Modifier.padding(horizontal = 16.dp)) {
+            DividerLine()
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Note(rule.filter + "  •  " + if (rule.start == all) all else "From " + displayTime(rule.since))
                 if (issue != null) Text(issue, color = MaterialTheme.colorScheme.error)
                 Row(verticalAlignment = Alignment.CenterVertically) {

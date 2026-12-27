@@ -6,6 +6,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.graphics.vector.PathParser
@@ -41,7 +42,9 @@ fun Landscape(modifier: Modifier) {
         val w = size.width
         val h = size.height
         drawCircle(Color(0x302FE3B7), w * .31f, Offset(w * .91f, h * .37f))
-        drawCircle(Color(0xFFFFD599), 13.dp.toPx(), Offset(w * .85f, h * .32f))
+        val sun = Offset(w * .86f, h * .27f)
+        drawCircle(Color(0x22FFE5B6), 22.dp.toPx(), sun)
+        drawCircle(Color(0xFFFFD599), 13.dp.toPx(), sun)
         fun hill(color: Long, x: Float, y: Float, end: Float) {
             val path = Path().apply {
                 moveTo(0f, h)
@@ -53,6 +56,21 @@ fun Landscape(modifier: Modifier) {
         }
         hill(0xFF289987, .83f, .45f, .39f)
         hill(0xFF157E75, .72f, .53f, .76f)
+        // A small, lit home on the far ridge, clear of the server details.
+        val unit = minOf(w / 320f, h / 155f)
+        translate(w * .855f, h * .65f) {
+            scale(unit, pivot = Offset.Zero) {
+                drawRect(Color(0xFFDAF4DF), Offset(-11f, -10f), Size(22f, 16f))
+                drawPath(Path().apply {
+                    moveTo(-15f, -9f)
+                    lineTo(0f, -22f)
+                    lineTo(15f, -9f)
+                    close()
+                }, Color(0xFF073D47))
+                drawRect(Color(0xFF175256), Offset(-3f, -4f), Size(6f, 10f))
+                drawCircle(Color(0xFFFFBB62), 2.4f, Offset(0f, -13f))
+            }
+        }
         hill(0xFF095E59, .89f, .83f, .58f)
     }
 }

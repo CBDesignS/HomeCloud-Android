@@ -25,7 +25,7 @@ fun AutoStatus(state: Pairing) {
     val options = schedule.options
     val count = state.rules.items.count { it.automatic }
     if (!options.enabled) {
-        Note("Automatic backups are off. Enable them in Settings.")
+        Panel { Item(Mark.Cloud, "Automatic backups off", "Enable in Settings") }
         return
     }
     val conditions = buildList {
@@ -51,9 +51,9 @@ fun AutomationSettings(state: Pairing) {
     val o = schedule.options
     val permission = rememberLauncherForActivityResult(RequestPermission()) {}
     var ask by remember { mutableStateOf(false) }
-    Heading("Automatic backups")
+    Heading("Backup schedule")
     Panel {
-        Item(Mark.Cloud, "Enable automatic backups", "Wi-Fi only • Paired NAS required") {
+        Item(Mark.Cloud, "Automatic backups", "Wi-Fi only · Paired NAS required") {
             Switch(o.enabled, {
                 if (it) ask = true else schedule.update(o.copy(enabled = false))
             }, enabled = !state.manual.running)

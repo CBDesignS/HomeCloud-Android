@@ -129,6 +129,8 @@ fun ManualPanel(state: Pairing) {
         OutlinedButton({ manual.cancel() }, Modifier.fillMaxWidth()) { Text("Stop backup") }
     } else {
         Button({ state.backup() }, Modifier.fillMaxWidth().heightIn(min = 54.dp), enabled = count > 0) {
+            Glyph(Mark.Upload, width = 20)
+            Spacer(Modifier.width(9.dp))
             Text("Backup Now")
         }
         if (manual.retryIds.isNotEmpty() && manual.retryIds.all { id -> state.rules.items.any { it.id == id } }) {
@@ -136,11 +138,11 @@ fun ManualPanel(state: Pairing) {
         }
     }
     if (manual.message.isNotEmpty()) Text(manual.message)
-    manual.last?.let { Note("Last successful backup • $it") }
+    manual.last?.let { Panel { Item(Mark.Check, "Last successful backup", it) } }
     Note(when (count) {
         0 -> "Add a rule in Backups to get started."
-        1 -> "Review your rule before uploading. Manual backup runs even when automatic backup is off."
-        else -> "Review all $count rules before uploading. To run just one, open Backups."
+        1 -> "Review your rule before uploading."
+        else -> "Review all $count rules or run one from Backups."
     })
 }
 
@@ -157,7 +159,10 @@ fun Review(manual: Manual) {
 @Composable
 fun ActivityList(manual: Manual) {
     if (manual.log.isEmpty()) Panel { Item(Mark.Activity, "No activity yet", "Backup results will appear here.") }
-    manual.log.forEach { entry -> Panel {
-        Item(Mark.Activity, entry.substringBefore('\n'), entry.substringAfter('\n'))
-    } }
+    if (manual.log.isNotEmpty()) Panel {
+        manual.log.forEachIndexed { index, entry ->
+            if (index > 0) DividerLine()
+            Item(Mark.Activity, entry.substringBefore('\n'), entry.substringAfter('\n'))
+        }
+    }
 }

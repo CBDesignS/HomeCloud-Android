@@ -2,7 +2,7 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**Version 0.1.10 (build 12) — app updates and adaptive launcher icon.** Works with the Docker development build that supports original downloads. The reliability update requires no NAS configuration change.
+**Version 0.1.11 (build 13) — visual refresh.** Works with the Docker development build that supports original downloads. The reliability update requires no NAS configuration change.
 
 ## Recover an interrupted transfer
 
@@ -74,7 +74,7 @@ The script expects the HomeCloud alias in `HomeCloud-Android.jks` and a Windows 
 
 Download the APK from [GitHub Releases](https://github.com/CBDesignS/HomeCloud-Android/releases/latest) while signed in with access to this private repository. The accompanying .sha256 file contains its checksum.
 
-Pushes to development and manual runs test and build an unsigned APK for validation. To publish, push a version tag such as `v0.1.10` on the reviewed commit matching version.properties. The [workflow](https://github.com/CBDesignS/HomeCloud-Android/actions/workflows/android.yml) checks the package, version and alignment. A separate job verifies the build checksum, signs with the permanent key, checks the certificate fingerprint and publishes the signed APK and checksum. Release tags must be unique.
+Pushes to development and manual runs test and build an unsigned APK for validation. To publish, push a version tag such as `v0.1.11` on the reviewed commit matching version.properties. The [workflow](https://github.com/CBDesignS/HomeCloud-Android/actions/workflows/android.yml) checks the package, version and alignment. A separate job verifies the build checksum, signs with the permanent key, checks the certificate fingerprint and publishes the signed APK and checksum. Release tags must be unique.
 
 The android-release environment allows version tags matching `v*`. Its encrypted secrets are HOMECLOUD_KEYSTORE_BASE64 and HOMECLOUD_KEYSTORE_PASSWORD. Restrict who can push tags and review workflow changes before tagging. Keep the offline recovery copy. Local signing remains available for recovery.
 
@@ -173,6 +173,7 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 | 0.1.6–0.1.8 | Browsing, automatic backups, downloads and restores implemented |
 | 0.1.9 | Bounded retries, manual recovery, diagnostics and transfer tests implemented |
 | 0.1.10 | Manual and optional daily update checks, GitHub release link and adaptive themed icon implemented |
+| 0.1.11 | Fixed screen headers, refreshed dashboard and navigation, clearer backup cards, file selection and settings |
 | Next | Measure battery use and reliability across multiple days, Wi-Fi changes, restarts and large transfers |
 
 Remote access and advanced media management are future features.

@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import androidx.compose.ui.semantics.*
 import kotlinx.coroutines.*
 import java.time.*
 import java.time.format.DateTimeFormatter
@@ -79,14 +80,17 @@ internal fun Library(dest: Destination, client: LibraryClient, restore: Restore,
     Scaffold { padding ->
         Column(Modifier.padding(padding).fillMaxSize().padding(horizontal = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton({ if (selecting) clearSelection() else close() }) { Glyph(Mark.Back) }
+                IconButton({ if (selecting) clearSelection() else close() }, Modifier.semantics { contentDescription = if (selecting) "Exit selection" else "Back" }) { Glyph(Mark.Back) }
                 Text(if (selecting) "${picked.size} selected" else dest.label, Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (selecting) TextButton({ clearSelection() }) { Text("Cancel") }
-                else {
-                    TextButton({ selecting = true }, enabled = !result?.files.isNullOrEmpty()) { Text("Select") }
-                    TextButton({ reload() }, enabled = !loading) { Text("Refresh") }
+            }
+            if (!selecting) Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    result?.let { Note("${it.total} ${if (it.total.toLong() == 1L) "file" else "files"} · " + Formatter.formatFileSize(LocalContext.current, it.bytes)) }
                 }
+                TextButton({ selecting = true }, enabled = !result?.files.isNullOrEmpty()) { Text("Select") }
+                TextButton({ reload() }, enabled = !loading) { Text("Refresh") }
             }
             val data = result
             if (selecting) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -97,16 +101,15 @@ internal fun Library(dest: Destination, client: LibraryClient, restore: Restore,
                 Button({ restore.review(client, picked.toList(), dest.id) }, enabled = picked.isNotEmpty()) {
                     Text("Save or restore")
                 }
-            } else Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
-                    if (data != null) Note("${data.total} files • " +
-                        Formatter.formatFileSize(LocalContext.current, data.bytes))
-                }
+            } else Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)
+                .padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton({ order = if (order == "date") "name" else "date"; offset = 0 }) {
                     Text(if (order == "date") "Date ↓" else "Name ↑")
                 }
                 TextButton({ grid = !grid }) { Text(if (grid) "List" else "Grid") }
             }
+            Spacer(Modifier.height(10.dp))
             PullToRefreshBox(loading && offset == 0, { if (!selecting) reload() }, Modifier.fillMaxSize()) {
                 LazyVerticalGrid(if (grid) GridCells.Adaptive(106.dp) else GridCells.Fixed(1),
                     state = scroll, modifier = Modifier.fillMaxSize(),
@@ -119,7 +122,8 @@ internal fun Library(dest: Destination, client: LibraryClient, restore: Restore,
                     }
                     items(data.orEmptyFiles(), key = { it.name }) { file ->
                         val marked = file in picked
-                        val tile = Modifier.clip(RoundedCornerShape(14.dp))
+                        val tile = Modifier.clip(RoundedCornerShape(16.dp))
+                            .border(if (marked) 2.dp else 1.dp, if (marked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
                             .background(MaterialTheme.colorScheme.surface).clickable {
                                 if (!selecting) selected = file
                                 else if (marked) picked.remove(file) else picked.add(file)
@@ -127,7 +131,7 @@ internal fun Library(dest: Destination, client: LibraryClient, restore: Restore,
                         Box {
                         if (grid) Column(tile) {
                             Artwork(file, client, false, Modifier.fillMaxWidth().aspectRatio(1f))
-                            Text(file.name, Modifier.padding(8.dp), fontSize = 12.sp, maxLines = 2,
+                            Text(file.name, Modifier.padding(8.dp), fontSize = 12.sp, minLines = 2, maxLines = 2,
                                 lineHeight = 16.sp, overflow = TextOverflow.Ellipsis)
                         } else Row(tile.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Artwork(file, client, false, Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)))
@@ -184,7 +188,7 @@ private fun Artwork(file: Entry, client: LibraryClient, large: Boolean, modifier
 
 @Composable
 private fun Viewer(file: Entry, client: LibraryClient, save: () -> Unit, close: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().background(Color.Black)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(close) { Glyph(Mark.Back, Color.White) }
             Text(file.name, color = Color.White, modifier = Modifier.weight(1f).padding(10.dp))

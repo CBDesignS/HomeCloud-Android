@@ -4,7 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -124,20 +125,24 @@ internal fun UpdateSettings(updates: Updates) {
     Heading("App updates")
     Panel {
         Item(Mark.Cloud, "HomeCloud " + BuildConfig.VERSION_NAME, "Installed build " + BuildConfig.VERSION_CODE) {}
+        DividerLine()
         Item(Mark.Activity, "Check automatically", "Contact GitHub once a day when you open the app") {
             Switch(updates.automatic, updates::toggle)
         }
-        Text(updates.result?.message ?: "For private releases, sign in on GitHub to see the latest version.")
-        OutlinedButton(updates::check, Modifier.fillMaxWidth(), enabled = !updates.checking) {
-            Text(if (updates.checking) "Checking…" else "Check for updates")
-        }
-        Button({
-            val page = if (newer == null) "$RELEASES/latest" else "$RELEASES/tag/v$newer"
-            try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page)))
-            } catch (_: android.content.ActivityNotFoundException) {
-                Toast.makeText(context, "Install a browser to open GitHub.", Toast.LENGTH_LONG).show()
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Note(updates.result?.message ?: "For private releases, sign in on GitHub to see the latest version.")
+            OutlinedButton(updates::check, Modifier.fillMaxWidth(), enabled = !updates.checking) {
+                Text(if (updates.checking) "Checking…" else "Check for updates")
             }
-        }, Modifier.fillMaxWidth()) { Text(if (newer == null) "Open latest release on GitHub" else "View version $newer on GitHub") }
+            Button({
+                val page = if (newer == null) "$RELEASES/latest" else "$RELEASES/tag/v$newer"
+                try {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page)))
+                } catch (_: android.content.ActivityNotFoundException) {
+                    Toast.makeText(context, "Install a browser to open GitHub.", Toast.LENGTH_LONG).show()
+                }
+            }, Modifier.fillMaxWidth()) { Text(if (newer == null) "Open latest release on GitHub" else "View version $newer on GitHub") }
+
+        }
     }
 }
