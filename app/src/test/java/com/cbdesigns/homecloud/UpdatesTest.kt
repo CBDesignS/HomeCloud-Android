@@ -1,0 +1,31 @@
+package com.cbdesigns.homecloud
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class UpdatesTest {
+    private fun response(v: String) = """{"tag_name":"v$v","draft":false,"prerelease":false,
+        "assets":[{"name":"HomeCloud-Android-$v.apk","state":"uploaded","size":100}]}"""
+
+    @Test fun numericVersions() {
+        assertEquals("0.1.10", releaseResult(200, response("0.1.10"), "0.1.9").newer)
+        assertNull(releaseResult(200, response("0.1.9"), "0.1.10").newer)
+        assertTrue(releaseResult(200, response("0.1.10"), "0.1.10").message.contains("up to date"))
+    }
+
+    @Test fun unavailableIsNotCurrent() {
+        for (code in listOf(403, 404, 429, 500)) {
+            val result = releaseResult(code, "", "0.1.9")
+            assertNull(result.newer)
+            assertFalse(result.message.contains("up to date"))
+        }
+    }
+
+    @Test fun rejectsIncompleteAndUnstableReleases() {
+        val good = response("0.1.10")
+        for (body in listOf("invalid", response("0.2.0-beta"), good.replace("false", "true"),
+                good.replace(".apk", ".zip"), good.replace("uploaded", "new"))) {
+            assertNull(releaseResult(200, body, "0.1.9").newer)
+        }
+    }
+}

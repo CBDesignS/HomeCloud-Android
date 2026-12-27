@@ -58,6 +58,7 @@ private fun DashboardPreview() = HomeCloud(1, true, {}, {})
 
 @Composable
 fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Boolean) -> Unit, pairing: Pairing? = null) {
+    val updates = rememberUpdates()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var settings by rememberSaveable { mutableStateOf(false) }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
@@ -126,6 +127,11 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
                             if (!settings) IconButton(onClick = { settings = true },
                                 modifier = Modifier.semantics { contentDescription = "Settings" }) { Glyph(Mark.Settings) }
                         }
+                        if (!settings && tab == 0) updates.result?.newer?.let { version ->
+                            OutlinedButton({ settings = true }, Modifier.fillMaxWidth()) {
+                                Text("HomeCloud $version available · View in Settings")
+                            }
+                        }
                         when {
                             settings -> {
                                 if (!demo && pairing != null) {
@@ -145,13 +151,14 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
                                         }
                                     }
                                 }
+                                UpdateSettings(updates)
                                 Heading("Preview")
                                 Panel {
                                     Item(Mark.Phone, "Demo mode", "Show sample folders and activity") {
                                         Switch(demo, { progress = 0; setDemo(it) }, enabled = pairing?.manual?.running != true)
                                     }
                                 }
-                                Note("HomeCloud ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})  •  Diagnostics")
+
                             }
                             !demo -> {
                                 if (tab == 0 && pairing != null) Connection(pairing, setDemo) { opened = it }

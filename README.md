@@ -2,7 +2,7 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**Version 0.1.9 (build 11) — retries and diagnostics.** Works with the Docker development build that supports original downloads. The reliability update requires no NAS configuration change.
+**Version 0.1.10 (build 12) — app updates and adaptive launcher icon.** Works with the Docker development build that supports original downloads. The reliability update requires no NAS configuration change.
 
 ## Recover an interrupted transfer
 
@@ -54,6 +54,12 @@ The temporary HTTPS fixture uses generated files and a disposable device. It sim
 
 Open the project in Android Studio with Android SDK 35, Build Tools 35.0.0, Gradle 8.11.1 and JDK 17 or 21. Run the app module or run `gradle :app:assembleDebug` from the project root. The locally signed debug package appears at `app/build/outputs/apk/debug/app-debug.apk`. Install on Android 8.0 or later.
 
+### Checking for updates
+
+Open **Settings → App updates**. Check manually or turn on a daily check when HomeCloud opens. Checks are off by default and use the public GitHub API with no account token or NAS details. While the repository is private, choose **Open latest release on GitHub** and sign in with an account that has access. Compare the release tag with the installed version shown in Settings.
+
+Once releases are public, the app checks the latest stable version for an uploaded HomeCloud APK and shows a dashboard notice for newer releases. Download the APK from the release page and confirm installation in Android. HomeCloud never installs updates silently.
+
 ### Signed builds and updates
 
 Install the signed release APK for normal use. Version 0.1.0 used a debug certificate with the release package name. If installed, uninstall that preview once before installing 0.1.1. This clears local demo settings. Later debug builds use `com.cbdesigns.homecloud.debug` so they can coexist with the signed app.
@@ -68,7 +74,7 @@ The script expects the HomeCloud alias in `HomeCloud-Android.jks` and a Windows 
 
 Download the APK from [GitHub Releases](https://github.com/CBDesignS/HomeCloud-Android/releases/latest) while signed in with access to this private repository. The accompanying .sha256 file contains its checksum.
 
-Pushes to development and manual runs test and build an unsigned APK for validation. To publish, push a version tag such as `v0.1.9` on the reviewed commit matching version.properties. The [workflow](https://github.com/CBDesignS/HomeCloud-Android/actions/workflows/android.yml) checks the package, version and alignment. A separate job verifies the build checksum, signs with the permanent key, checks the certificate fingerprint and publishes the signed APK and checksum. Release tags must be unique.
+Pushes to development and manual runs test and build an unsigned APK for validation. To publish, push a version tag such as `v0.1.10` on the reviewed commit matching version.properties. The [workflow](https://github.com/CBDesignS/HomeCloud-Android/actions/workflows/android.yml) checks the package, version and alignment. A separate job verifies the build checksum, signs with the permanent key, checks the certificate fingerprint and publishes the signed APK and checksum. Release tags must be unique.
 
 The android-release environment allows version tags matching `v*`. Its encrypted secrets are HOMECLOUD_KEYSTORE_BASE64 and HOMECLOUD_KEYSTORE_PASSWORD. Restrict who can push tags and review workflow changes before tagging. Keep the offline recovery copy. Local signing remains available for recovery.
 
@@ -166,6 +172,7 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 | 0.1.2–0.1.5 | Dashboard, signing, pairing, destination permissions, rules and manual uploads implemented |
 | 0.1.6–0.1.8 | Browsing, automatic backups, downloads and restores implemented |
 | 0.1.9 | Bounded retries, manual recovery, diagnostics and transfer tests implemented |
+| 0.1.10 | Manual and optional daily update checks, GitHub release link and adaptive themed icon implemented |
 | Next | Measure battery use and reliability across multiple days, Wi-Fi changes, restarts and large transfers |
 
 Remote access and advanced media management are future features.
