@@ -64,17 +64,13 @@ On the signing PC, set `ANDROID_HOME` to the SDK directory and run `./release.ps
 
 The script expects the HomeCloud alias in `HomeCloud-Android.jks` and a Windows user-protected `password.dpapi` under `%LOCALAPPDATA%\CBDesignS\HomeCloud-Signing`. The fingerprint used to verify releases is public. Keep the private key, recovery material and passwords outside Git. Back up the keystore offline and keep its password separately in a password manager. A Windows-protected password file alone cannot restore access on another PC.
 
-### GitHub Actions and local signing
+### GitHub Actions and signed releases
 
-Push to `development` or push a matching version tag such as `v0.1.9`. The [Android workflow](https://github.com/CBDesignS/HomeCloud-Android/actions) runs the standalone unit tests and builds an unsigned release with Java 21 and the Gradle wrapper. It checks the package ID, version and ZIP alignment. The unsigned APK is available as an artifact for 14 days. No release credentials are needed on GitHub.
+Download the APK from [GitHub Releases](https://github.com/CBDesignS/HomeCloud-Android/releases/latest) while signed in with access to this private repository. The accompanying .sha256 file contains its checksum.
 
-Review the source commit and run result before signing. Download the artifact ZIP and copy the **APK SHA-256** from the build summary. On the signing PC, use the matching version of this project and run the following command with the ZIP path and hash substituted.
+Pushes to development and manual runs test and build an unsigned APK for validation. To publish, push a version tag such as `v0.1.9` on the reviewed commit matching version.properties. The [workflow](https://github.com/CBDesignS/HomeCloud-Android/actions/workflows/android.yml) checks the package, version and alignment. A separate job verifies the build checksum, signs with the permanent key, checks the certificate fingerprint and publishes the signed APK and checksum. Release tags must be unique.
 
-```powershell
-./release.ps1 -ArtifactZip "path/to/artifact.zip" -ApkSha256 "APK_SHA256_FROM_SUMMARY"
-```
-
-The script checks the APK inside the archive, verifies its package and version against local settings, signs it and validates the certificate. Install or distribute only the verified `HomeCloud-Android-<version>.apk` in `build/signed/`. Publishing is manual. Running the script without an artifact still builds locally.
+The android-release environment allows version tags matching `v*`. Its encrypted secrets are HOMECLOUD_KEYSTORE_BASE64 and HOMECLOUD_KEYSTORE_PASSWORD. Restrict who can push tags and review workflow changes before tagging. Keep the offline recovery copy. Local signing remains available for recovery.
 
 ### Demo checks
 

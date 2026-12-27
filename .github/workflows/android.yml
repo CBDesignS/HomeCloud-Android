@@ -10,6 +10,9 @@ permissions:
 
 jobs:
   build:
+    outputs:
+      artifact: ${{ steps.check.outputs.name }}
+      digest: ${{ steps.check.outputs.digest }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -37,6 +40,7 @@ jobs:
           grep -F "package: name='com.cbdesigns.homecloud' versionCode='$code' versionName='$version'" badging.txt
           "$tools/zipalign" -c -P 16 4 app-release-unsigned.apk
           sha256sum app-release-unsigned.apk | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "digest=$(sha256sum app-release-unsigned.apk | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "name=HomeCloud-$version-$code-unsigned" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
@@ -44,3 +48,48 @@ jobs:
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
           retention-days: 14
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: android-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+      - name: Sign and verify the HomeCloud APK
+        shell: bash
+        env:
+          EXPECTED_HASH: ${{ needs.build.outputs.digest }}
+          KEYSTORE: ${{ secrets.HOMECLOUD_KEYSTORE_BASE64 }}
+          HC_RELEASE_PASSWORD: ${{ secrets.HOMECLOUD_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          echo "$EXPECTED_HASH  app-release-unsigned.apk" | sha256sum -c -
+          key=$(mktemp "$RUNNER_TEMP/homecloud.XXXXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE" | base64 --decode > "$key"
+          unset KEYSTORE
+          apk="HomeCloud-Android-${GITHUB_REF_NAME#v}.apk"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias HomeCloud \
+            --ks-pass env:HC_RELEASE_PASSWORD --key-pass env:HC_RELEASE_PASSWORD \
+            --out "$apk" app-release-unsigned.apk
+          unset HC_RELEASE_PASSWORD
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/apksigner" verify --verbose --print-certs "$apk" | tee certificate.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 0a8848552efbd35e5441d8e90140eaca1909472de4b5ac1f735fe824fa816be1' certificate.txt
+          sha256sum "$apk" | tee "$apk.sha256" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish signed APK and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apk="HomeCloud-Android-${GITHUB_REF_NAME#v}.apk"
+          gh release create "$GITHUB_REF_NAME" "$apk" "$apk.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "HomeCloud Android $GITHUB_REF_NAME" \
+            --notes "Download $apk below to install or update HomeCloud. Existing installations signed with the permanent key can update in place."
