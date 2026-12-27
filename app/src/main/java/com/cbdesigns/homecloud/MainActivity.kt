@@ -1,6 +1,10 @@
 package com.cbdesigns.homecloud
 
 import android.os.Bundle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.lifecycle.ViewModelProvider
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -25,6 +29,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val prefs = getSharedPreferences("preview", MODE_PRIVATE)
+        val pairing = ViewModelProvider(this)[Pairing::class.java]
         setContent {
             var theme by remember { mutableIntStateOf(prefs.getInt("theme", 0)) }
             var demo by remember { mutableStateOf(prefs.getBoolean("demo", false)) }
@@ -34,7 +39,7 @@ class MainActivity : ComponentActivity() {
             }, {
                 demo = it
                 prefs.edit().putBoolean("demo", it).apply()
-            })
+            }, pairing)
         }
     }
 }
@@ -51,7 +56,7 @@ private val palette @Composable get() = MaterialTheme.colorScheme
 private fun DashboardPreview() = HomeCloud(1, true, {}, {})
 
 @Composable
-fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Boolean) -> Unit) {
+fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Boolean) -> Unit, pairing: Pairing? = null) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var settings by rememberSaveable { mutableStateOf(false) }
     var camera by rememberSaveable { mutableStateOf(true) }
@@ -120,20 +125,14 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
                                         Switch(demo, { progress = 0; setDemo(it) })
                                     }
                                 }
-                                Note("HomeCloud ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})  •  Interface preview\nNo server connection or access to your files.")
+                                Note("HomeCloud ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})  •  QR pairing\nMedia backup is not enabled yet.")
                             }
                             !demo -> {
-                                if (tab == 0) Hero("Not paired", "Connect a server to get started.", "OFFLINE")
-                                Panel {
-                                    Item(tabs[tab].second, listOf("Pairing comes next", "No backup rules", "No activity yet")[tab],
-                                        listOf("QR pairing will be available in a later build.",
-                                            "After pairing, choose a phone folder and a server destination.",
-                                            "Uploads and backup results will appear here.")[tab])
+                                if (tab == 0 && pairing != null) Connection(pairing, setDemo)
+                                else Panel {
+                                    if (tab == 1) Item(Mark.Folder, "No backup rules", "Folder selection and uploads are coming in a later build.")
+                                    else Item(Mark.Activity, "No activity yet", "Backup results will appear here.")
                                 }
-                                Button({ setDemo(true) }, Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
-                                    Text("Explore demo", fontSize = 16.sp)
-                                }
-                                Note("Preview only. Demo mode uses sample data and leaves your files untouched.")
                             }
                             else -> {
                                 if (tab == 0) {
@@ -202,6 +201,58 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
             }
         }
     }
+}
+
+@Composable
+private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit) {
+    val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
+        result.contents?.let(state::scan)
+    }
+    var forgetting by remember { mutableStateOf(false) }
+    val folders = state.folders
+    val button = Modifier.fillMaxWidth().heightIn(min = 54.dp)
+    if (!state.paired) {
+        Hero(if (state.busy) "Pairing…" else "Not paired", "Connect to your HomeCloud server.", "SETUP")
+        Panel { Item(Mark.Phone, "Add this phone", "On your NAS, open Devices, choose the destinations and generate a pairing QR. Scan it within five minutes.") }
+        Button({
+            scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                .setPrompt("Scan your HomeCloud device QR").setBeepEnabled(false)
+                .setOrientationLocked(false))
+        }, button, enabled = !state.busy) { Text("Scan QR Code", fontSize = 16.sp) }
+        TextButton({ setDemo(true) }, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Explore demo") }
+    } else {
+        Hero(state.name, state.address, when {
+            state.busy -> "CONNECTING"
+            folders != null -> "CONNECTED  /  HTTPS"
+            else -> "PAIRED  /  OFFLINE"
+        })
+        if (folders != null) {
+            Heading("Destinations (${folders.size})")
+            Panel {
+                if (folders.isEmpty()) Item(Mark.Folder, "No destinations", "Check device permissions on the NAS.")
+                folders.forEachIndexed { i, folder ->
+                    if (i > 0) DividerLine()
+                    Item(Mark.Folder, folder.label, "Available for backup")
+                }
+            }
+            Note("No files have been uploaded. Backup rules are coming in a later build.")
+        }
+        OutlinedButton({ state.refresh() }, button, enabled = !state.busy) { Text("Refresh destinations") }
+        TextButton({ forgetting = true }, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Forget server") }
+    }
+    if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    state.error?.let { Text(it, color = palette.error) }
+    state.pending?.let { qr ->
+        AlertDialog(onDismissRequest = { state.pending = null }, title = { Text("Pair with this server?") },
+            text = { Text(qr.getString("name") + "\n" + qr.getString("url") + "\n\nConfirm this address matches your NAS dashboard.") },
+            confirmButton = { TextButton({ state.refresh() }) { Text("Pair") } },
+            dismissButton = { TextButton({ state.pending = null }) { Text("Cancel") } })
+    }
+    if (forgetting) AlertDialog(onDismissRequest = { forgetting = false },
+        title = { Text("Forget this server?") },
+        text = { Text("This removes the credential from your phone. Remove the device on the NAS to revoke access. Your files stay in place.") },
+        confirmButton = { TextButton({ forgetting = false; state.forget() }) { Text("Forget") } },
+        dismissButton = { TextButton({ forgetting = false }) { Text("Cancel") } })
 }
 
 @Composable

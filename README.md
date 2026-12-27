@@ -2,9 +2,9 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**Version 0.1.2 (build 3) — interface preview.** Open **Explore demo** to try Home, Backups, Activity Log and Settings. Tap **Backup Now · Demo** to watch simulated progress and see the result appear in the log. Use **Exit demo** to return to the unpaired dashboard.
+**Version 0.1.3 (build 4) — device pairing.** On the same Wi-Fi as your NAS, choose **Scan QR Code**, allow camera access and scan the device invitation from **Devices**. Confirm the server address before pairing. This build accepts private IPv4 addresses and HTTPS only.
 
-The preview remembers your theme and demo preference. It uses fictional data and cannot connect to a server, scan QR codes or read your media. The rest of this document describes the intended backup behaviour.
+Home lists the destinations returned by the server. Use **Refresh destinations** after changing permissions. The app encrypts the saved connection with an Android Keystore key. **Forget server** clears the local credential. Revoke the device on the NAS separately. Demo mode still uses fictional data. Media access and uploads are planned.
 
 ## Build the preview
 
