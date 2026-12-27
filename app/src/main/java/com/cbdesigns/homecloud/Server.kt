@@ -43,8 +43,7 @@ private class PinnedTrust(val pin: String) : X509TrustManager {
     override fun getAcceptedIssuers() = emptyArray<X509Certificate>()
 }
 
-internal fun request(server: JSONObject, endpoint: String, payload: JSONObject? = null,
-    size: Long = 0, stream: ((java.io.OutputStream) -> Unit)? = null): JSONObject {
+internal fun <T> connected(server: JSONObject, endpoint: String, action: (HttpsURLConnection) -> T): T {
     val origin = server.getString("url")
     val pairing = endpoint == "pair"
     val url = URI("$origin/api/v1/$endpoint").toURL()
@@ -61,9 +60,18 @@ internal fun request(server: JSONObject, endpoint: String, payload: JSONObject? 
         http.instanceFollowRedirects = false
         http.useCaches = false
         http.connectTimeout = 8000
-        http.readTimeout = if (stream == null) 15000 else 60000
+        http.readTimeout = 15000
         if (!pairing) http.setRequestProperty("Authorization", "Bearer " + server.getString("token"))
+        return action(http)
+    } finally { http.disconnect() }
+}
+
+internal fun request(server: JSONObject, endpoint: String, payload: JSONObject? = null,
+    size: Long = 0, stream: ((java.io.OutputStream) -> Unit)? = null): JSONObject =
+    connected(server, endpoint) { http ->
+        val pairing = endpoint == "pair"
         if (stream != null) {
+            http.readTimeout = 60000
             http.requestMethod = "PUT"
             http.doOutput = true
             http.setFixedLengthStreamingMode(size)
@@ -78,7 +86,7 @@ internal fun request(server: JSONObject, endpoint: String, payload: JSONObject? 
             http.outputStream.use { it.write(body) }
         }
         when (val status = http.responseCode) {
-            200, 201 -> return JSONObject(http.inputStream.bufferedReader().use {
+            200, 201 -> JSONObject(http.inputStream.bufferedReader().use {
                 val result = StringBuilder()
                 val buf = CharArray(4096)
                 while (true) {
@@ -97,8 +105,7 @@ internal fun request(server: JSONObject, endpoint: String, payload: JSONObject? 
                 else "Access denied. Forget this server and pair again.")
             else -> throw PairProblem("HomeCloud returned HTTP $status. Check the NAS and try again.")
         }
-    } finally { http.disconnect() }
-}
+    }
 
 fun exchange(qr: JSONObject): JSONObject {
     val result = request(qr, "pair", JSONObject().put("code", qr.getString("code")))

@@ -43,5 +43,12 @@ class TransferTest {
         assertEquals(2100L, checkpoint())
         assertEquals(Counts(), send(emptyList(), 2200) { error("Empty scan") })
         assertEquals(2200L, checkpoint())
+        val library = LibraryClient(server)
+        val first = library.page("camera", "name", 0)
+        assertEquals(503, first.total)
+        assertEquals(100, first.files.size)
+        assertEquals(3, library.page("camera", "name", 500).files.size)
+        assertEquals(file.name, first.files.first().name)
+        assertTrue(runCatching { library.page("unauthorized", "name", 0) }.isFailure)
     }
 }

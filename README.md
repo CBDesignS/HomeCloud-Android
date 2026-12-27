@@ -2,7 +2,9 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**Version 0.1.5 (build 6) — manual backups.** On the same Wi-Fi as your NAS, choose **Scan QR Code**, allow camera access and scan the device invitation from **Devices**. Confirm the server address before pairing. This build accepts private IPv4 addresses and HTTPS only.
+**Version 0.1.6 (build 7) — read-only file browser.** On the same Wi-Fi as your NAS, choose **Scan QR Code**, allow camera access and scan the device invitation from **Devices**. Confirm the server address before pairing. This build accepts private IPv4 addresses and HTTPS only.
+
+Tap a destination on Home to see files directly inside it. Switch between **Grid** and **List**, sort by date or name, pull down to refresh and use **Load more** after 100 files. Tap a photo for a full-screen preview or a supported video for playback. Other files show their details. The browser cannot delete, rename or move files. It requires the matching Docker development update. Existing pairs retain access to their allowed destinations, including files from other devices in shared folders.
 
 Home lists the destinations returned by the server. Use **Refresh destinations** after changing permissions. The app encrypts the saved connection with an Android Keystore key. **Forget server** clears the local credential, rules and their folder grants. Revoke the device on the NAS separately. Demo mode uses fictional data.
 
@@ -138,7 +140,7 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 7. Add scheduled backups, notifications and the Activity Log.
 8. Measure battery use and test reliability over several days.
 
-Remote access and photo browsing are future features. The first milestone is a reliable local backup.
+Remote access and advanced media management are future features.
 
 ### Automatic server discovery (planned)
 

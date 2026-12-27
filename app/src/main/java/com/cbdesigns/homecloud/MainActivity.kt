@@ -59,6 +59,7 @@ private fun DashboardPreview() = HomeCloud(1, true, {}, {})
 fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Boolean) -> Unit, pairing: Pairing? = null) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var settings by rememberSaveable { mutableStateOf(false) }
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
     var camera by rememberSaveable { mutableStateOf(true) }
     var screenshots by rememberSaveable { mutableStateOf(true) }
     var progress by rememberSaveable { mutableIntStateOf(0) }
@@ -90,6 +91,12 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
                 if (pairing.manual.running) view.keepScreenOn = true
                 onDispose { view.keepScreenOn = original }
             }
+        }
+        val destination = pairing?.folders?.find { it.id == opened }
+        if (destination != null && pairing != null) {
+            val client = remember(destination.id) { pairing.browser() }
+            Library(destination, client) { opened = null }
+            return@MaterialTheme
         }
         Scaffold(bottomBar = {
             if (!settings) NavigationBar(containerColor = palette.surface, tonalElevation = 0.dp) {
@@ -134,10 +141,10 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
                                         Switch(demo, { progress = 0; setDemo(it) }, enabled = pairing?.manual?.running != true)
                                     }
                                 }
-                                Note("HomeCloud ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})  •  Manual backups")
+                                Note("HomeCloud ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})  •  File browser")
                             }
                             !demo -> {
-                                if (tab == 0 && pairing != null) Connection(pairing, setDemo)
+                                if (tab == 0 && pairing != null) Connection(pairing, setDemo) { opened = it }
                                 else if (tab == 1 && pairing != null) BackupRules(pairing)
                                 else if (pairing != null) ActivityList(pairing.manual)
                             }
@@ -211,7 +218,7 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
 }
 
 @Composable
-private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit) {
+private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit, open: (String) -> Unit) {
     val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         result.contents?.let(state::scan)
     }
@@ -240,7 +247,9 @@ private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit) {
                 if (folders.isEmpty()) Item(Mark.Folder, "No destinations", "Check device permissions on the NAS.")
                 folders.forEachIndexed { i, folder ->
                     if (i > 0) DividerLine()
-                    Item(Mark.Folder, folder.label, "Available for backup")
+                    Box(Modifier.fillMaxWidth().clickable(enabled = !state.manual.running) { open(folder.id) }) {
+                        Item(Mark.Folder, folder.label, "Browse files") { Glyph(Mark.Right) }
+                    }
                 }
             }
         }

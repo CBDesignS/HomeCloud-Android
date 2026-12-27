@@ -36,6 +36,7 @@ class Pairing(app: Application) : AndroidViewModel(app) {
         if (!busy && folders != null) server?.let { manual.begin(viewModelScope, it, rules.items) }
     }
     private var server: JSONObject? = null
+    internal fun browser() = LibraryClient(checkNotNull(server))
     var pending by mutableStateOf<JSONObject?>(null)
     var busy by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
