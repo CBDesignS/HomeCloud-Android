@@ -1,6 +1,5 @@
 package com.cbdesigns.homecloud
 
-import android.net.Uri
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -41,7 +40,7 @@ internal class BackupHealth(private val app: CloudApp, private val scope: Corout
 
     fun pause() { paused = !paused }
     fun stop() { task?.cancel() }
-    private fun open(file: Source) = app.contentResolver.openInputStream(Uri.parse(file.uri))
+    private fun open(file: Source) = app.openBackupSource(file)
 
     fun run(full: Boolean, repair: Boolean = false, recent: Boolean = false) {
         val active = rule ?: return

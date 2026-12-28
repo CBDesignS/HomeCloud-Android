@@ -23,6 +23,7 @@ internal fun PrivacySettings() {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("The camera reads your pairing QR on this phone. HomeCloud encrypts the saved connection using Android Keystore.")
                 Text("Folder access lets HomeCloud read your chosen files. Backups send names, sizes, timestamps and original files, including embedded location data if present, to your paired NAS over HTTPS.")
+                Text("Original media access preserves embedded locations, including GPS, on the NAS. Anyone with access to the copies can see those details. HomeCloud does not track your current location.")
                 Text("Use a separate NAS destination for each rule. Backups send SHA-256 checksums to verify files. Name conflicts keep both versions. Check your copies before deleting originals.")
                 Text("Automatic backups can run without a prompt when enabled. Activity keeps up to 40 entries on this phone. Copying diagnostics puts the report on your clipboard.")
                 Text("Update checks contact GitHub, which can see your IP address. Automatic checks are optional. NAS credentials and file details are never included in these requests.")

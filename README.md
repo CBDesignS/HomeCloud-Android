@@ -2,7 +2,15 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**Version 0.1.14 (build 16) — backup health and optional repairs.** Update HomeCloud Docker before using health checks.
+**Version 0.1.15 (build 17) — original photo and video access.** Use the current HomeCloud Docker build for verified uploads and health checks.
+
+## Preserve original media
+
+On Android 10 and newer, open **Backup rules → Allow original media** and grant access to embedded media locations. If Android offers limited access, it can expire. Choose **Allow all** for unattended backups. The same control is available in Settings. This allows original GPS tags to reach your NAS and anyone authorised to access those files. The app does not request live location or scan your entire gallery.
+
+HomeCloud converts the selected folder's local photo and video document URIs to MediaStore URIs and requires the original bytes. Videos on Android 12 and newer also request the original format. If permission is missing, the provider cannot supply an indexed original or the size changes, the affected batch stops without advancing its checkpoint. Use a local indexed media folder and retry. Quick checks compare names and sizes only. Android 8 and 9 use the selected document stream.
+
+After upgrading, run **Verify existing backup → Full verification** to review earlier copies. The upgrade does not rescan old files or remove earlier conflict copies. Review results before approving repairs. A GPS-filtered copy and its unfiltered original have different checksums.
 
 Read the [release readiness review](RELEASE_READINESS.md) and [privacy notice](PRIVACY.md). The app also includes an offline summary in **Settings → Privacy**.
 
@@ -10,7 +18,7 @@ Read the [release readiness review](RELEASE_READINESS.md) and [privacy notice](P
 
 ## Verify an existing backup
 
-Open **Backups → Verify existing backup** on a rule. The check starts with files currently on the phone matching the rule's folder, filter and start date. It ignores the normal last-backup cutoff and includes new eligible files. It does not audit NAS-only files, subfolders, deleted phone originals or files outside the rule.
+Open **Backup rules → Verify existing backup** on a rule. The check starts with files currently on the phone matching the rule's folder, filter and start date. It ignores the normal last-backup cutoff and includes new eligible files. It does not audit NAS-only files, subfolders, deleted phone originals or files outside the rule.
 
 - **Quick check** compares exact names and sizes in batches of up to 500, without reading file contents. Equal sizes do not prove integrity. A separate conflict copy can appear missing or different.
 - **Recent check** lists the phone folder and compares SHA-256 for only the newest 500 eligible files by modification time. It reports the number covered and the eligible total. Daily backups remain incremental.
@@ -24,7 +32,7 @@ For large libraries, start with Quick check. Full verification reads both copies
 HomeCloud retries temporary network errors and HTTP 408, 500, 502, 503 and 504 up to twice per operation, after approximately one and three seconds. Certificate, permission and storage problems need attention. For a failed automatic run, Android can queue up to two further attempts, subject to Wi-Fi, battery and scheduling conditions.
 
 - **Backups** recheck the same filenames after interruption. If an upload reached the NAS but its reply was lost, the existing file can appear as skipped. A lost batch confirmation is checked against the device's saved rule history. Incomplete files restart from the beginning.
-- **Manual recovery** uses **Home → Review interrupted backup** to review the original rules again. If a rule changed or was removed, use **Backups** to select the current rule. The review never starts a manual upload on its own.
+- **Manual recovery** uses **Home → Review interrupted backup** to review the original rules again. If a rule changed or was removed, use **Backup rules** to select the current rule. The review never starts a manual upload on its own.
 - **Downloads and restores** retry the failed range in memory before writing it. Closing the app or stopping the transfer ends that session. Start again to recover unfinished files. Completed copies remain in place.
 
 ## Diagnostics
@@ -48,7 +56,7 @@ Open a file and tap **Save or restore**, or tap **Select** in a destination and 
 
 Keep HomeCloud open. **Stop** leaves completed copies in place. Check the transfer summary or Activity. The NAS originals and backup checkpoints stay unchanged. A restore requires the matching Docker update. Files are never restored automatically.
 
-Open **Backups → Add backup rule** to select a folder with Android’s picker. The app persists read access for saved rules and releases it when the last rule using a folder is deleted. Choose **Save & run this rule** in the editor or **Back up this rule** on a saved rule to review that rule alone. Cancelling the review keeps the saved settings.
+Open **Backup rules → Add backup rule** to select a folder with Android’s picker. The app persists read access for saved rules and releases it when the last rule using a folder is deleted. Choose **Save & run this rule** in the editor or **Back up this rule** on a saved rule to review that rule alone. Cancelling the review keeps the saved settings.
 
 Choose **Home → Backup Now** to review all rules, including those with automatic backup off. The scan covers visible files directly inside each chosen folder. It uses modification time, so older files copied into a folder after a successful backup can fall outside the next scan. Subfolders and dotfiles are excluded. Keep HomeCloud open after tapping **Start backup**. Counts before transfer include possible duplicates. Check **Activity** for results.
 
@@ -89,14 +97,14 @@ The script expects the HomeCloud alias in `HomeCloud-Android.jks` and a Windows 
 
 Download the APK from [GitHub Releases](https://github.com/CBDesignS/HomeCloud-Android/releases/latest) while signed in with access to this private repository. The accompanying .sha256 file contains its checksum.
 
-Pushes to development and manual runs test and build an unsigned APK for validation. To publish, push a version tag such as `v0.1.14` on the reviewed commit matching version.properties. The [workflow](https://github.com/CBDesignS/HomeCloud-Android/actions/workflows/android.yml) checks the package, version and alignment. A separate job verifies the build checksum, signs with the permanent key, checks the certificate fingerprint and publishes the signed APK and checksum. Release tags must be unique.
+Pushes to development and manual runs test and build an unsigned APK for validation. To publish, push a version tag such as `v0.1.15` on the reviewed commit matching version.properties. The [workflow](https://github.com/CBDesignS/HomeCloud-Android/actions/workflows/android.yml) checks the package, version and alignment. A separate job verifies the build checksum, signs with the permanent key, checks the certificate fingerprint and publishes the signed APK and checksum. Release tags must be unique.
 
 The android-release environment allows version tags matching `v*`. Its encrypted secrets are HOMECLOUD_KEYSTORE_BASE64 and HOMECLOUD_KEYSTORE_PASSWORD. Restrict who can push tags and review workflow changes before tagging. Keep the offline recovery copy. Local signing remains available for recovery.
 
 ### Demo checks
 
 - Open the unpaired dashboard. Switch tabs and return with Android Back.
-- Enter demo mode. Open Backups and try both automatic backup switches.
+- Enter demo mode. Open Backup rules and try both automatic backup switches.
 - Start a simulated backup and switch to Activity during the transfer. Check that the result appears after three files.
 - Try System, Light and Dark in Settings, then reopen the app and check the preference.
 - Exit demo mode and confirm that no sample folders appear in the unpaired view.
@@ -114,7 +122,7 @@ HomeCloud is a **one-way backup** from phone to server. It does not mirror delet
 | A transfer fails | Keep the previous successful backup time and retry outstanding files. |
 | Nothing has changed | No files are uploaded. |
 
-Uploads preserve the bytes supplied by Android and the source modification time. Names are preserved unless there is a conflict. Android can mask embedded location information before HomeCloud reads a photo or video. The app does not request access to media locations in this build. See [Android’s shared media guidance](https://developer.android.com/training/data-storage/shared/media).
+Uploads preserve the bytes supplied by Android and the source modification time. Names are preserved unless there is a conflict. Older app versions could receive location-filtered files. Android 10 and newer now require explicit original access for photos and videos. See [Android’s shared media guidance](https://developer.android.com/training/data-storage/shared/media).
 
 A previous NAS copy may retain GPS metadata that is absent from the version Android supplies. The two can look identical but have different SHA-256 checksums. Full verification alone creates no copies. An upload or confirmed repair preserves both versions. Repeating the operation with unchanged bytes reuses the conflict copy. Check the metadata before removing either version. Removing a conflict copy can cause it to be recreated on the next repair or eligible upload.
 
@@ -168,17 +176,17 @@ Choose a light, dark or system theme in Settings.
 | Screen | What you'll find |
 | --- | --- |
 | **Home** | View server connection, last successful backup, scheduling status and destinations. Choose **Backup Now** to review eligible files. |
-| **Backups** | View, add and edit rules. See which phone folders feed each destination and enable automatic backup per rule. |
+| **Backup rules** | View, add and edit rules. See which phone folders feed each destination and enable automatic backup per rule. |
 | **Activity** | Review the last 40 local entries, including backup results, restores and transfer tests. |
 | **Settings** | Run diagnostics, adjust scheduling and notifications, choose a theme and view app information. |
 
-Home, Backups and Activity form the main navigation. Open Settings from the sliders at the top of any main tab.
+Home, Backup rules and Activity form the main navigation. Open Settings from the sliders at the top of any main tab.
 
 ## Automatic backup and battery use
 
 While the app process is alive, Android signals new Wi-Fi connections. If the process is no longer running, a Wi-Fi-constrained WorkManager job checks for a changed network handle at roughly 15-minute intervals. An unchanged connection skips that scan. The separate scheduled check still runs at your chosen frequency.
 
-Turn on **Automatic backup** for the rules you want in **Backups**. Open **Settings → Enable automatic backups** and review the selected rules. The global setting starts off. Once enabled, selected rules upload without another review, including existing eligible files. Manual and automatic work share the same rule history. Turning off automatic backups leaves manual backups available.
+Turn on **Automatic backup** for the rules you want in **Backup rules**. Open **Settings → Enable automatic backups** and review the selected rules. The global setting starts off. Once enabled, selected rules upload without another review, including existing eligible files. Manual and automatic work share the same rule history. Turning off automatic backups leaves manual backups available.
 
 The default schedule checks on Wi-Fi connection and hourly, with a 20% minimum battery level and charging optional. Joining any Wi-Fi can trigger a check. Only the paired HTTPS certificate is accepted. Automatic requests use the active Wi-Fi network directly, without reading its name or falling back to mobile data. A VPN acting as the default network can prevent automatic backups.
 
@@ -198,6 +206,7 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 | 0.1.12 | Privacy summary, device migration exclusions, pairing guidance, accessibility labels and release checks |
 | 0.1.13 | SHA-256 verification, keep-both conflict copies and expanded transfer diagnostics |
 | 0.1.14 | Per-rule quick and full verification, session pause, time estimates and confirmed repairs |
+| 0.1.15 | Original media access for backups, verification and repairs. Renamed the central tab to Backup rules. |
 | Next | Measure battery use and reliability across multiple days, Wi-Fi changes, restarts and large transfers |
 
 Remote access and advanced media management are future features.

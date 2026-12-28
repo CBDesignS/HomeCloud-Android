@@ -42,6 +42,7 @@ fun BackupRules(state: Pairing) {
         Panel { Item(Mark.Cloud, "Pair a server first", "Scan a device QR on Home to choose backup destinations.") }
         return
     }
+    OriginalAccessPanel(onlyIfNeeded = true)
     val store = state.rules
     val choices = state.folders.orEmpty()
     var editing by rememberSaveable { mutableStateOf<String?>(null) }

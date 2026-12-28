@@ -89,7 +89,7 @@ class Manual(private val app: Application, private val prefs: SharedPreferences)
                 review = null
                 val start = System.nanoTime()
                 val results = withContext(Dispatchers.IO) {
-                    transfer({ resolver.openInputStream(android.net.Uri.parse(it.uri)) }, server, plans, job, retry) { title, done, sent, confirmed ->
+                    transfer({ app.openBackupSource(it) }, server, plans, job, retry) { title, done, sent, confirmed ->
                         val speed = (sent * 1e9 / (System.nanoTime() - start).coerceAtLeast(1)).toLong()
                         fraction = done.toFloat() / count.coerceAtLeast(1)
                         message = "$title\n$done of $count checked • ${Formatter.formatFileSize(app, speed)}/s\n" +
@@ -140,9 +140,9 @@ fun ManualPanel(state: Pairing) {
     if (manual.message.isNotEmpty()) Text(manual.message)
     manual.last?.let { Panel { Item(Mark.Check, "Last successful backup", it) } }
     Note(when (count) {
-        0 -> "Add a rule in Backups to get started."
+        0 -> "Add a rule in Backup rules to get started."
         1 -> "Review your rule before uploading."
-        else -> "Review all $count rules or run one from Backups."
+        else -> "Review all $count rules or run one from Backup rules."
     })
 }
 

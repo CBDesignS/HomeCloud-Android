@@ -16,7 +16,7 @@ Backups can run without a prompt when enabled. Diagnostics can check the server.
 
 ## Media locations
 
-Android may redact embedded location metadata before providing file contents. HomeCloud 0.1.14 does not request the media location permission. Any metadata still present in the supplied bytes goes to your server. A backup made by another method may retain location data and therefore have a different checksum.
+Android may mask location tags before providing a file. On Android 10 and newer HomeCloud asks for media location permission to preserve these tags when reading original photos and videos from selected folders. People with access to the NAS copies can see the embedded locations. HomeCloud does not track live location. You can revoke this permission in Android Settings. If original access is unavailable, HomeCloud stops the affected batch instead of silently uploading filtered media.
 
 ## Other services
 

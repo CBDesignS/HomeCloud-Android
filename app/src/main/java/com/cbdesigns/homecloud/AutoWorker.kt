@@ -4,7 +4,6 @@ import android.app.*
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.net.Uri
 import android.os.*
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
@@ -106,7 +105,7 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                             }
                             var updated = 0L
                             val result = withContext(io) {
-                                transfer({ resolver.openInputStream(Uri.parse(it.uri)) }, server, listOf(plan), job, retry) { title, done, _, _ ->
+                                transfer({ app.openBackupSource(it) }, server, listOf(plan), job, retry) { title, done, _, _ ->
                                     manual.message = "Automatic • ${rule.name}\n$title\n$done of ${plan.files.size} checked"
                                     manual.fraction = done.toFloat() / plan.files.size
                                     val now = SystemClock.elapsedRealtime()

@@ -9,7 +9,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 
-internal data class Source(val uri: String, val name: String, val size: Long, val modified: Long)
+internal data class Source(val uri: String, val name: String, val size: Long, val modified: Long,
+    val mime: String = "")
 internal data class Plan(val rule: Rule, val files: List<Source>, val cutoff: Long, val previous: Long,
     val eligible: Int = files.size)
 internal data class Counts(val uploaded: Int = 0, val skipped: Int = 0, val conflicts: Int = 0)
@@ -85,7 +86,7 @@ internal fun scan(resolver: ContentResolver, rule: Rule, previous: Long, job: Jo
             if (size !in 1L..(64L shl 30)) throw PairProblem("Check $name. Files must be 1 byte to 64 GiB.")
             if (name.toByteArray().size > 255 || name.any { it in "/\\:" || it.isISOControl() } || !names.add(name))
                 throw PairProblem("Unsupported or duplicate filename: $name")
-            val source = Source(DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(id)).toString(), name, size, modified)
+            val source = Source(DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(id)).toString(), name, size, modified, mime)
             if (newest == null) files.add(source) else newest.add(source)
         }
     }

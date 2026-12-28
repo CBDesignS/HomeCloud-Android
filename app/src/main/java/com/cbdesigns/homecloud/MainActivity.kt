@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val tabs = listOf("Home" to Mark.Home, "Backups" to Mark.Folder, "Activity" to Mark.Activity)
+private val tabs = listOf("Home" to Mark.Home, "Backup rules" to Mark.Folder, "Activity" to Mark.Activity)
 private val teal = Color(0xFF006F61)
 private val mint = Color(0xFFD3F5EB)
 private val ink = Color(0xFF152F39)
@@ -154,6 +154,7 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
                                         }
                                     }
                                     if (!demo && pairing?.paired == true) AutomationSettings(pairing)
+                                    if (!demo) OriginalAccessPanel()
                                     Heading("Appearance")
                                     Panel {
                                         listOf("System", "Light", "Dark").forEachIndexed { i, name ->
@@ -277,6 +278,7 @@ private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit, open: (String
             folders != null -> "CONNECTED  ·  HTTPS"
             else -> "PAIRED  ·  OFFLINE"
         })
+        if (state.rules.items.any { it.filter != "Audio" }) OriginalAccessPanel(onlyIfNeeded = true)
         if (folders != null || state.manual.running) ManualPanel(state)
         AutoStatus(state)
         if (folders != null) {

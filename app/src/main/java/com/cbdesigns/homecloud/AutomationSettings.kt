@@ -39,7 +39,7 @@ fun AutoStatus(state: Pairing) {
             0 -> "No automatic rules"
             1 -> "1 automatic rule"
             else -> "$count automatic rules"
-        }, if (count == 0) "Turn on Automatic backup for a rule in Backups."
+        }, if (count == 0) "Turn on Automatic backup for a rule in Backup rules."
         else conditions.joinToString(" • ") + if (schedule.status.isEmpty()) "" else "\n${schedule.status}")
     }
 }
@@ -63,7 +63,7 @@ fun AutomationSettings(state: Pairing) {
         val selected = state.rules.items.filter { it.automatic }
         AlertDialog(onDismissRequest = { ask = false }, title = { Text("Enable automatic backups?") },
             text = { Text("Rules with Automatic backup on will upload without a review prompt when your paired NAS is reachable over Wi-Fi.\n\n" +
-                if (selected.isEmpty()) "No rules selected yet. Choose them in Backups."
+                if (selected.isEmpty()) "No rules selected yet. Choose them in Backup rules."
                 else selected.take(6).joinToString("\n") { "${it.name} → ${it.label}" } +
                     if (selected.size > 6) "\nAnd ${selected.size - 6} more" else "") },
             confirmButton = { TextButton({
@@ -96,7 +96,7 @@ fun AutomationSettings(state: Pairing) {
             }
         }
     }
-    Note("Android may delay checks to conserve power. No Wi-Fi name or location access is needed.")
+    Note("Android may delay checks to conserve power. Wi-Fi checks do not use your live location or network name.")
     if (schedule.callbackError) Text("Wi-Fi arrival unavailable. Scheduled checks are still active.", color = MaterialTheme.colorScheme.error)
     Heading("Notifications")
     Panel {
