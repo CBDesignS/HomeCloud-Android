@@ -1,40 +1,31 @@
-# HomeCloud 0.1.12 release review
+# HomeCloud v0.1.16 release review
 
-**Decision — keep Android and Docker private.** Suitable for continued owner testing. Public distribution needs the decisions and field checks below. This review covered the Android and Docker development branches and the release pipeline. It was a functional and configuration review, with no independent security certification.
+**Keep both repositories private.** Android build 18 and the companion Docker service are candidates for broader testing. This maintainer review still needs independent security assessment.
 
-## Evidence
+## What was exercised
 
-| Area | Result |
+| Area | Evidence |
 | --- | --- |
-| Android | Build 14, package com.cbdesigns.homecloud. Release assembly and full lint passed. Eleven standalone cases passed. The additional integration case runs separately with a temporary server. |
-| Integration | Disposable HTTPS fixture verified interrupted uploads, lost confirmations, range retries, bytes, duplicate skips and checkpoint boundaries across equal timestamps. |
-| Docker | 17 Python tests passed. Compose configuration validated. [First-run container check](https://github.com/CBDesignS/HomeCloud-Docker/actions/runs/52175616982) built and started a clean Linux container and verified the HTTPS status response using its generated certificate. No production configuration or media was used. |
-| Permissions | Reviewed packaged permissions. Camera and folder picker support pairing and file selection. No broad storage or location permission. New exclusions cover app data during device transfer and cloud backup. |
-| Privacy | Added offline privacy guidance, clipboard sensitivity marking and a [privacy notice](PRIVACY.md). App updates use anonymous GitHub API requests. The private repository requires a signed-in browser for version comparison. |
-| Release process | Build actions pinned to commit IDs. Full release lint now runs in CI. Tag builds check package, version, alignment, artifact checksum and permanent signing certificate. Signing environment restricted to v* tags. |
-| Source hygiene | Before this release, 17 Android and 18 Docker revisions were checked for common token patterns, private-key headers, credential filenames and local identifiers. One historical Docker README contained a LAN address. No matching secret files or token patterns surfaced. Pattern checks have limited coverage. |
+| Android | Release assembly and lint passed locally with 0 errors and 25 warnings. Sixteen standalone cases passed. The additional transfer test passed separately with the local HTTPS service. |
+| Device | A fresh debug package opened unpaired on a Pixel 10 and displayed the demo alongside the signed installation. No existing pairing was reset. |
+| Docker | 23 isolated Python tests passed. A loopback client decoded a new QR, checked the certificate, paired, exercised destination restrictions and verified the bytes and timestamps of three synthetic photos. A repeat skipped all three. |
+| Integrity | Same-name files with different contents are preserved separately. The v0.1.15 Pixel reader and NAS fixture checks matched the originals for a GPS-tagged JPEG and MP4. Full verification reads file contents and can be slow for large videos. |
+| Updates | Synthetic GitHub responses cover an older, current and newer install, private or unavailable releases, wrong assets, drafts and prereleases. No anonymous live discovery was claimed. |
+| Source and logs | Before this change, reviewed 23 Android and 22 Docker revisions and 30 workflow logs for selected key, token and personal identifier patterns. No matching private keys or access tokens surfaced. The test credentials and private IPv4 examples are fixtures. An older Docker README includes a LAN address. Seven earlier releases had only expected APK and checksum asset names. This scan cannot exclude every secret or inspect all binary contents. |
 
-## Before opening either repository
+## Release controls
 
-1. **Protect releases.** Both repositories currently default to main, which contains introductory files only. Review and promote the development source, confirm a current README on the landing page and restrict write access. Verify controls over creation and changes of release tags and workflows. The environment tag filter alone does not control who can push a tag. Repository rulesets were unavailable on the current private plan. Keep signing material and the recovery archive out of Git.
-2. **Resolve distribution terms.** Android contains an MIT licence. Docker has no licence file. The owner must choose the intended Docker terms. Inventory third-party licences and required notices, establish a private reporting contact and review the privacy notice against the planned distribution.
-3. **Review dependencies and history.** GitHub dependency alerts could not be retrieved. Review direct and transitive Android and Python dependencies, base image and build tooling before launch. Recheck history, old release assets and workflow logs for personal data. Decide whether the old private address is acceptable to publish. Avoid rewriting shared history without an explicit decision.
-4. **Confirm backup expectations.** Equal filenames are skipped even with different content. Subfolders are excluded. Use distinct destinations, test a same-name case with disposable files and verify restored bytes before trusting the backup. Document a recovery drill for the NAS configuration, certificate and storage.
-5. **Exercise real devices.** Complete the matrix below. Track failures and repeat after fixes. Retain the previous signed APK and a tested upgrade path. Android can reject a downgrade, so issue fixes with a higher version code and preserve app data.
+Both projects use the MIT licence. The Android workflow builds without signing credentials. A separate check requires a new, non-forced version tag matching the current main commit. The signing job verifies the unsigned digest and permanent signer fingerprint. Workflow checks cannot prevent someone with write access from changing the workflow itself. Never commit the signing key, recovery ZIP, local credentials or production screenshots.
 
-## Remaining test matrix
+## Before changing visibility
 
-| Scenario | Pass condition |
-| --- | --- |
-| Clean install on Android 8 and a current phone | Camera refusal gives recovery guidance. A fresh invitation pairs only after confirmation. Revoked access fails clearly. |
-| Accessibility | TalkBack announces navigation, file selection and close controls. Large text and rotation keep all actions reachable in both themes. |
-| Background use over several days | Verify Wi-Fi return, reboot, battery limits, denied notifications and interrupted large transfers. No unexpected mobile-data upload or premature checkpoint. |
-| Data recovery | Use disposable storage to check low space, an offline NAS, certificate replacement, partial restores and folder permission loss. Verify originals survive. |
-| Server deployment | Repeat first-run setup and upgrade on an isolated ARM64 host, verify permissions and restore a configuration backup. The hosted smoke test covers Linux runner architecture only. |
-| Public update discovery | Test with a public fixture or after an explicitly authorised visibility change. Verify an older installation discovers the signed update and a current installation offers no downgrade. |
+- [ ] Establish a private security reporting contact. Verify write access, protection for main, release tags and workflow changes, and environment access. GitHub denied the private ruleset and dependency alert queries during this review.
+- [ ] Review dependency advisories, licences and notices for transitive libraries, build tooling and the container base image. Review certificate pinning independently and check the remaining lint warnings. Decide whether the historic LAN address is acceptable. Inspect earlier binaries and any newer logs before publication.
+- [ ] Repeat fresh camera pairing on Android 8 and a current device against a disposable LAN server. Check camera refusal, an expired invitation, revocation, folder permission loss and a changed certificate. Keep the existing paired installation intact.
+- [ ] Measure background jobs across reboots, Wi-Fi transitions, low battery and large video batches. Test interrupted restores, lack of space and a recovery on isolated ARM64 hardware using the [server recovery drill](https://github.com/CBDesignS/HomeCloud-Docker#troubleshooting-and-recovery).
+- [ ] Verify an older build discovers a real public release and the current version offers no downgrade. The checker uses GitHub's latest stable release. A GitHub prerelease will not be offered.
+- [ ] Authorise visibility changes separately. Keep a tested offline signing recovery copy and use increasing build numbers for fixes.
 
-## Lint and residual risk
+## Repeat locally
 
-Local release lint reported zero errors and 25 warnings. Twenty-one are Kotlin convenience suggestions. Three concern icon resources, including the API 26 fallback alongside a separate API 33 monochrome icon. The remaining warning covers the custom trust manager for self-signed NAS certificates. The implementation checks certificate validity and the invited fingerprint, verifies the expected host and disables redirects. Have the trust model independently reviewed before wider distribution. Never bypass a certificate error.
-
-Repeat tests with the Gradle release tasks, the sibling Docker checkout and test_loopback.py. The optional fixture test is skipped in standalone Gradle runs. Use disposable files for live trials. Keep production credentials and example screenshots separate.
+Run `./gradlew :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease` on Linux. In the Docker checkout, install requirements-test.txt in a disposable Python environment and run `python -m unittest discover`. With both repositories side by side, run `python test_loopback.py ./gradlew` from Android using an executable wrapper or the absolute path to Gradle. See the [setup guide](README.md) for a first backup and restore.

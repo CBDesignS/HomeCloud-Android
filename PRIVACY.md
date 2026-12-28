@@ -1,6 +1,6 @@
 # HomeCloud privacy notice
 
-This describes Android 0.1.12 and its companion NAS service. Your NAS administrator controls the storage, access and retention of the files you send.
+This describes Android 0.1.16 and its companion NAS service. Your NAS administrator controls the storage, access and retention of the files you send.
 
 ## Data on your phone
 

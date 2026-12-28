@@ -2,7 +2,27 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**Version 0.1.15 (build 17) — original photo and video access.** Use the current HomeCloud Docker build for verified uploads and health checks.
+**v0.1.16 · Build 18 · Private beta preparation**
+
+[Install the signed APK](https://github.com/CBDesignS/HomeCloud-Android/releases/latest) · [Setup](#get-started) · [Privacy](PRIVACY.md) · [Release checks](RELEASE_READINESS.md)
+
+<img src="docs/demo.png" width="300" alt="HomeCloud demo dashboard with backup folders, pending files and recent activity">
+
+### Try it without risking personal files
+
+1. Choose **Explore demo** to see the dashboard with fictional data. Exit demo to connect.
+2. Set up the [Docker server](https://github.com/CBDesignS/HomeCloud-Docker) on your LAN. Create a **Mobile Files** test destination. Scan a device invitation restricted to that folder and check the address.
+3. In **Backup rules**, select a disposable phone folder and a few sample files. Run the rule, verify the files and download one to check the restored copy. Keep an independent backup before adding personal folders.
+
+### Troubleshooting
+
+| Symptom | Next step |
+| --- | --- |
+| QR refused or expired | Generate a fresh invitation under Devices. The first-run administrator QR is for the server web page. |
+| Cannot connect | Check the LAN address, Wi-Fi and port. If the certificate changed, verify it at the server before pairing again. |
+| Nothing uploaded or skipped | Check Activity and the rule checkpoint. A later run with no eligible changes can report zero for both counts. Use verification to inspect older files. |
+| Video verification takes a long time | Full verification reads entire files. Start with a quick check, then run full verification while charging. |
+| Update details unavailable | Private releases require an authorised GitHub session in the browser. The built-in check sends no account token. |
 
 ## Preserve original media
 
@@ -97,7 +117,7 @@ The script expects the HomeCloud alias in `HomeCloud-Android.jks` and a Windows 
 
 Download the APK from [GitHub Releases](https://github.com/CBDesignS/HomeCloud-Android/releases/latest) while signed in with access to this private repository. The accompanying .sha256 file contains its checksum.
 
-Pushes to development and manual runs test and build an unsigned APK for validation. To publish, push a version tag such as `v0.1.15` on the reviewed commit matching version.properties. The [workflow](https://github.com/CBDesignS/HomeCloud-Android/actions/workflows/android.yml) checks the package, version and alignment. A separate job verifies the build checksum, signs with the permanent key, checks the certificate fingerprint and publishes the signed APK and checksum. Release tags must be unique.
+Pushes to main or development and manual runs test and build an unsigned APK for validation. To publish, first promote the tested commit to main, then create a fresh version tag such as `v0.1.16` matching version.properties. The signing prerequisite checks that the pushed tag and main still resolve to that commit. The [workflow](https://github.com/CBDesignS/HomeCloud-Android/actions/workflows/android.yml) checks the package, version and alignment. A separate job verifies the build checksum, signs with the permanent key, checks the certificate fingerprint and publishes the signed APK and checksum. Release tags must be unique.
 
 The android-release environment allows version tags matching `v*`. Its encrypted secrets are HOMECLOUD_KEYSTORE_BASE64 and HOMECLOUD_KEYSTORE_PASSWORD. Restrict who can push tags and review workflow changes before tagging. Keep the offline recovery copy. Local signing remains available for recovery.
 
@@ -207,6 +227,7 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 | 0.1.13 | SHA-256 verification, keep-both conflict copies and expanded transfer diagnostics |
 | 0.1.14 | Per-rule quick and full verification, session pause, time estimates and confirmed repairs |
 | 0.1.15 | Original media access for backups, verification and repairs. Renamed the central tab to Backup rules. |
+| 0.1.16 | Private beta preparation, installation guide, update fixtures and release tag checks |
 | Next | Measure battery use and reliability across multiple days, Wi-Fi changes, restarts and large transfers |
 
 Remote access and advanced media management are future features.

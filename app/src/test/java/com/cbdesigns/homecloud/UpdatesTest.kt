@@ -7,6 +7,17 @@ class UpdatesTest {
     private fun response(v: String) = """{"tag_name":"v$v","draft":false,"prerelease":false,
         "assets":[{"name":"HomeCloud-Android-$v.apk","state":"uploaded","size":100}]}"""
 
+    @Test fun publicBetaPublishedAsStableRelease() {
+        val beta = response("0.2.0")
+        assertEquals("0.2.0", releaseResult(200, beta, "0.1.16").newer)
+        assertNull(releaseResult(200, beta, "0.2.0").newer)
+        assertNull(releaseResult(200, beta, "0.2.1").newer)
+        for (incomplete in listOf(
+            beta.replace("\"prerelease\":false", "\"prerelease\":true"),
+            beta.replace("100", "0"), beta.replace("Android-0.2.0", "Android-0.1.16")
+        )) assertNull(releaseResult(200, incomplete, "0.1.16").newer)
+    }
+
     @Test fun numericVersions() {
         assertEquals("0.1.10", releaseResult(200, response("0.1.10"), "0.1.9").newer)
         assertNull(releaseResult(200, response("0.1.9"), "0.1.10").newer)

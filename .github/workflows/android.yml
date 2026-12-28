@@ -1,7 +1,7 @@
 name: HomeCloud Android
 on:
   push:
-    branches: [development]
+    branches: [development, main]
     tags: ['v*']
   workflow_dispatch:
 
@@ -49,9 +49,29 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  release:
+  verify-tag:
     if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Require a new version tag at the reviewed main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CREATED: ${{ github.event.created }}
+          FORCED: ${{ github.event.forced }}
+        run: |
+          set -euo pipefail
+          [[ "$CREATED" == true && "$FORCED" == false ]]
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          for ref in main "$GITHUB_REF_NAME"; do
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$ref" --jq .sha)
+            [[ "$sha" == "$GITHUB_SHA" ]]
+          done
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [build, verify-tag]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: android-release
@@ -92,4 +112,4 @@ jobs:
           apk="HomeCloud-Android-${GITHUB_REF_NAME#v}.apk"
           gh release create "$GITHUB_REF_NAME" "$apk" "$apk.sha256" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "HomeCloud Android $GITHUB_REF_NAME" \
-            --notes "Download $apk to install or update HomeCloud. Check the SHA-256 file before installing. On Android 10 or later, open Backup rules and allow original media access to preserve embedded GPS data. Review older copies with Full verification."
+            --notes "Download $apk to install or update HomeCloud. Check the SHA-256 file before installing. Private beta preparation. Test with a disposable folder first. On Android 10 or later, open Backup rules and allow original media access to preserve embedded GPS data. Review older copies with Full verification."
