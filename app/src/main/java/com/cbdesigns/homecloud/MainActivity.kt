@@ -153,6 +153,7 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
                                             Text("Diagnostics")
                                         }
                                     }
+                                    if (BuildConfig.DEBUG && !demo && pairing != null) MediaLabPanel(pairing)
                                     if (!demo && pairing?.paired == true) AutomationSettings(pairing)
                                     if (!demo) OriginalAccessPanel()
                                     Heading("Appearance")
@@ -262,6 +263,7 @@ private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit, open: (String
     var forgetting by remember { mutableStateOf(false) }
     val folders = state.folders
     val button = Modifier.fillMaxWidth().heightIn(min = 54.dp)
+    if (BuildConfig.DEBUG) LabHome(state)
     if (!state.paired) {
         Hero(if (state.busy) "Pairing…" else "Not paired", "Connect to your HomeCloud server.", "SETUP")
         Panel { Item(Mark.Phone, "Add this phone", "Join your NAS Wi-Fi. In the NAS dashboard, open Devices and create a pairing QR for the folders you want. Scan it within five minutes.") }

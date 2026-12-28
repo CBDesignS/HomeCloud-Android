@@ -18,7 +18,7 @@ android {
         versionName releaseVersion.getProperty('versionName')
     }
     buildTypes {
-        debug { applicationIdSuffix '.debug' }
+        debug { applicationIdSuffix '.medialab'; versionNameSuffix '-media-lab' }
     }
     buildFeatures {
         compose true

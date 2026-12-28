@@ -50,6 +50,9 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val rules = automaticRules(options, app.rules.items)
         if (rules.isEmpty() || !schedule.active) return@withContext Result.success()
         schedule.restoreIfNeeded()
+        val mediaWork = inputData.getBoolean("media", false)
+        val pending = if (BuildConfig.DEBUG) schedule.media.pending else 0L
+        if (mediaWork && pending == 0L) return@withContext Result.success()
         val arrival = inputData.getBoolean("arrival", false)
         if (arrival && !options.arrival) return@withContext Result.success()
         val network = schedule.network()
@@ -57,7 +60,7 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             schedule.report("Waiting for Wi-Fi")
             return@withContext Result.success()
         }
-        if (schedule.shouldSkip(network, arrival, inputData.getBoolean("explicitRetry", false)))
+        if (pending == 0L && schedule.shouldSkip(network, arrival, inputData.getBoolean("explicitRetry", false)))
             return@withContext Result.success()
         if (manual.running || app.restoring || app.testing) return@withContext Result.retry()
         val battery = app.getSystemService(BatteryManager::class.java)
@@ -141,6 +144,7 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 task.await()
             }
             schedule.checked(network, issue == null)
+            if (BuildConfig.DEBUG && pending != 0L && issue == null) schedule.media.confirm(pending)
             val stats = transferStats(app, sent, SystemClock.elapsedRealtime() - start, retries)
             val summary = "$uploaded uploaded • $skipped identical • $conflicts conflicts kept separately • $stats"
             if (issue != null) {
@@ -157,7 +161,8 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 if (retries > 0) manual.record("Automatic • Connection recovered after $retries retries", showOnHome = false)
                 manual.message = ""
             }
-            Result.success()
+            // KEEP coalesces signals during a transfer. A later signal needs its own scan.
+            if (mediaWork && issue == null && schedule.media.pending != 0L) Result.retry() else Result.success()
         } catch (e: CancellationException) {
             if (!currentCoroutineContext().isActive) throw e
             schedule.report("Stopped")

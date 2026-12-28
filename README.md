@@ -1,3 +1,16 @@
+# HomeCloud Lab · Media detection experiment
+
+**Test branch only.** Build with `./gradlew :app:assembleDebug`. The separate app `com.cbdesigns.homecloud.medialab` has its own settings, credentials and rules. Do not publish this branch or tag it as a release.
+
+1. Open **HomeCloud Lab** and switch on **Watch photo and video changes**. Leave it unpaired for observation. The Home card shows the latest change group and Activity keeps the last 40 entries locally. No file names, paths or media are recorded by the watcher.
+2. Take a photo, then leave the app closed normally. Android's media index signals photo and video changes across shared storage. Bursts, edits and deletions can be grouped. The requested quiet period is 30 seconds, with a two-minute batching limit. Android can delay delivery further. Reopen after a force stop.
+3. For a separate upload trial, create a fresh device invitation restricted to **Mobile Files**. Pair Lab, grant original media access and choose a disposable test source and automatic rule. Turning on automatic backup can itself upload eligible files. Avoid selecting the same personal sources in both apps.
+4. Enable **When Wi-Fi connects** and opt into **Back up on media changes** in Lab Settings. Each group queues a check of all automatic rules. Wi-Fi, battery, charging, certificate pinning and existing server checkpoints still apply. A pending group survives app restarts until a successful check or disabling the feature. This is based on access to the paired server over Wi-Fi, not SSID matching. Keep the scheduled fallback for missed events or unfinished recordings.
+
+Switching off live media checks does not disable independent automatic backups. Turn those off too for a watch-only trial. No new Android media permissions are requested by the watcher.
+
+---
+
 # HomeCloud Android
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
