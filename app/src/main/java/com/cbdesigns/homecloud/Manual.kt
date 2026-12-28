@@ -15,6 +15,17 @@ import org.json.JSONObject
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
+internal fun transferStats(app: Application, sent: Long, elapsedMs: Long, retries: Int): String {
+    val seconds = elapsedMs.coerceAtLeast(0L) / 1000
+    val duration = when {
+        seconds == 0L -> "<1s"
+        seconds < 60 -> "${seconds}s"
+        else -> "${seconds / 60}m ${seconds % 60}s"
+    }
+    return "${Formatter.formatFileSize(app, sent)} sent • $duration" +
+        if (retries > 0) " • $retries retries" else ""
+}
+
 class Manual(private val app: Application, private val prefs: SharedPreferences) {
     private var task: Job? = null
     private var approval: CompletableDeferred<Boolean>? = null
@@ -78,6 +89,12 @@ class Manual(private val app: Application, private val prefs: SharedPreferences)
             try {
                 val plans = withContext(Dispatchers.IO) { prepare(resolver, server, rules, job, retry) }
                 val count = plans.sumOf { it.files.size }
+                val label = rules.singleOrNull()?.name ?: "All rules"
+                if (count == 0) {
+                    rememberRetry(retryIds - requested)
+                    record("$label • Up to date • No new files found", true)
+                    return@launch
+                }
                 val bytes = plans.sumOf { p -> p.files.sumOf { it.size } }
                 approval = CompletableDeferred()
                 review = plans.joinToString("\n\n") {
@@ -87,19 +104,20 @@ class Manual(private val app: Application, private val prefs: SharedPreferences)
                 started = true
                 rememberRetry(requested)
                 review = null
+                var bytesSent = 0L
                 val start = System.nanoTime()
                 val results = withContext(Dispatchers.IO) {
                     transfer({ app.openBackupSource(it) }, server, plans, job, retry) { title, done, sent, confirmed ->
+                        bytesSent = sent
                         val speed = (sent * 1e9 / (System.nanoTime() - start).coerceAtLeast(1)).toLong()
                         fraction = done.toFloat() / count.coerceAtLeast(1)
                         message = "$title\n$done of $count checked • ${Formatter.formatFileSize(app, speed)}/s\n" +
                             "${confirmed.uploaded} uploads confirmed • ${confirmed.skipped} identical"
                     }
                 }
-                val label = rules.singleOrNull()?.name ?: "All rules"
+                val stats = transferStats(app, bytesSent, (System.nanoTime() - start) / 1_000_000, retries)
                 rememberRetry(emptySet())
-                record("$label • ${results.uploaded} uploaded • ${results.skipped} identical • ${results.conflicts} conflicts kept separately" +
-                    if (retries > 0) " • $retries retries" else "", true)
+                record("$label • ${results.uploaded} uploaded • ${results.skipped} identical • ${results.conflicts} conflicts kept separately • $stats", true)
             } catch (e: Exception) {
                 if (!job.isActive || e is CancellationException) {
                     if (started) record("Backup stopped. Confirmed batches are saved. Run again to resume.")

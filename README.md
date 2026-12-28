@@ -2,7 +2,7 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**HomeCloud v0.2.0 · Public Beta · Android 8 or later · Build 20**
+**HomeCloud v0.2.1 · Public Beta · Android 8 or later · Build 21**
 
 [What changed and known limits](RELEASE_NOTES.md) · [Report a security concern](SECURITY.md) · [Third-party notices](app/src/main/assets/THIRD_PARTY_NOTICES.txt)
 
@@ -126,7 +126,7 @@ The script expects the HomeCloud alias in `HomeCloud-Android.jks` and a Windows 
 
 Download the APK from [GitHub Releases](https://github.com/CBDesignS/HomeCloud-Android/releases/latest). If the repository is still private, sign in with an authorised account. The accompanying .sha256 file contains its checksum.
 
-Pushes to main or development and manual runs test and build an unsigned APK for validation. To publish, first promote the tested commit to main, then create a fresh version tag such as `v0.2.0` matching version.properties. The signing prerequisite checks that the pushed tag and main still resolve to that commit. The [workflow](https://github.com/CBDesignS/HomeCloud-Android/actions/workflows/android.yml) checks the package, version and alignment. A separate job verifies the build checksum, signs with the permanent key, checks the certificate fingerprint and publishes the signed APK and checksum. Release tags must be unique.
+Pushes to main or development and manual runs test and build an unsigned APK for validation. To publish, first promote the tested commit to main, then create a fresh version tag such as `v0.2.1` matching version.properties. The signing prerequisite checks that the pushed tag and main still resolve to that commit. The [workflow](https://github.com/CBDesignS/HomeCloud-Android/actions/workflows/android.yml) checks the package, version and alignment. A separate job verifies the build checksum, signs with the permanent key, checks the certificate fingerprint and publishes the signed APK and checksum. Release tags must be unique.
 
 The android-release environment allows version tags matching `v*`. Its encrypted secrets are HOMECLOUD_KEYSTORE_BASE64 and HOMECLOUD_KEYSTORE_PASSWORD. Restrict who can push tags and review workflow changes before tagging. Keep the offline recovery copy. Local signing remains available for recovery.
 
@@ -213,13 +213,21 @@ Home, Backup rules and Activity form the main navigation. Open Settings from the
 
 ## Automatic backup and battery use
 
-While the app process is alive, Android signals new Wi-Fi connections. If the process is no longer running, a Wi-Fi-constrained WorkManager job checks for a changed network handle at roughly 15-minute intervals. An unchanged connection skips that scan. The separate scheduled check still runs at your chosen frequency.
+While the app process is alive, Android signals new Wi-Fi connections. If the process is no longer running, a Wi-Fi-constrained WorkManager job checks for a changed network handle at roughly 15-minute intervals. An unchanged connection skips that scan. With a 15-minute schedule, the timer itself covers this fallback, so there is no second periodic watcher. Longer schedules keep the watcher. A scheduled run within two minutes of a successful automatic check on the same Wi-Fi connection can be skipped while the process is alive. A different network or a user-requested retry bypasses this delay.
+
+Automatic rules share one device history and destination lookup per run. Rules are still checked and transferred separately. The listing still reads folder metadata, but it skips names and MIME types for entries already covered by the checkpoint. Changes to older files can require full verification.
+
+The dashboard shows when the next scheduled check becomes eligible. Android can defer execution. A Wi-Fi arrival may trigger an earlier check. The result includes elapsed time and file bytes sent, including retransmissions. Manual timing starts after approval. An up-to-date result describes the current rule selection and timestamps, not a full verification of the NAS.
 
 Turn on **Automatic backup** for the rules you want in **Backup rules**. Open **Settings → Enable automatic backups** and review the selected rules. The global setting starts off. Once enabled, selected rules upload without another review, including existing eligible files. Manual and automatic work share the same rule history. Turning off automatic backups leaves manual backups available.
 
 The default schedule checks on Wi-Fi connection and hourly, with a 20% minimum battery level and charging optional. Joining any Wi-Fi can trigger a check. Only the paired HTTPS certificate is accepted. Automatic requests use the active Wi-Fi network directly, without reading its name or falling back to mobile data. A VPN acting as the default network can prevent automatic backups.
 
 Android can delay WorkManager jobs. Select a different interval or an approximate daily time in Settings. Turn off **When Wi-Fi connects** for scheduled checks only. The app restores scheduling after reboot. After force-stopping it, reopen it to resume background operation. Grant notification permission for transfer progress and optional completion or failure notices. A quiet check with no new files updates the status without a success notification. Check Home for the last check and Activity for transfers.
+
+### Testing automatic backup requests
+
+With the Docker checkout alongside Android and its test dependencies installed, run `python test_automatic.py` in the Android directory. It uses a disposable local HTTPS server, two synthetic rules and temporary Mobile Files storage. No live NAS or phone is contacted.
 
 ## Development plan
 
@@ -239,9 +247,14 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 | 0.1.16 | Private beta preparation, installation guide, update fixtures and release tag checks |
 | 0.1.17 | Stricter QR invitation checks, a 256 KiB limit on GitHub update responses and clearer original media setup |
 | 0.2.0 | Public beta preparation, updated build dependencies, security reporting and packaged third-party notices |
+| 0.2.1 | Reduce duplicate checks, share NAS lookups and show transfer statistics and the next scheduled window |
 | Next | Measure battery use and reliability across multiple days, Wi-Fi changes, restarts and large transfers |
 
 Remote access and advanced media management are future features.
+
+### Camera-triggered backups (under consideration)
+
+Explore an optional Android media change trigger. Group bursts of photos, allow videos to finish saving, honour existing Wi-Fi and power limits, and keep scheduled checks for missed events. Measure wakeups and battery use before enabling this. No continuous gallery monitoring is used.
 
 ### Automatic server discovery (planned)
 

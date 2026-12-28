@@ -52,23 +52,26 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         schedule.restoreIfNeeded()
         val arrival = inputData.getBoolean("arrival", false)
         if (arrival && !options.arrival) return@withContext Result.success()
-        if (manual.running || app.restoring || app.testing) return@withContext Result.retry()
         val network = schedule.network()
         if (network == null) {
             schedule.report("Waiting for Wi-Fi")
             return@withContext Result.success()
         }
-        if (arrival && runAttemptCount == 0 && !schedule.needsCheck(network)) return@withContext Result.success()
+        if (schedule.shouldSkip(network, arrival, inputData.getBoolean("explicitRetry", false)))
+            return@withContext Result.success()
+        if (manual.running || app.restoring || app.testing) return@withContext Result.retry()
         val battery = app.getSystemService(BatteryManager::class.java)
         val percent = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
         if (options.threshold > 0 && percent < options.threshold || options.charging && !battery.isCharging) {
-            schedule.report("Waiting for battery or charging")
+            schedule.report(if (options.charging && !battery.isCharging) "Waiting for charging" else "Waiting for battery ≥ ${options.threshold}%")
             return@withContext Result.success()
         }
         manual.running = true
         manual.automatic = true
         manual.fraction = 0f
         manual.message = "Checking automatic rules…"
+        val start = SystemClock.elapsedRealtime()
+        var sent = 0L
         var foreground = false
         var uploaded = 0
         var skipped = 0
@@ -87,13 +90,16 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 val task = async(start = CoroutineStart.LAZY) {
                     val job = coroutineContext.job
                     val server = withContext(io) { restoreServer(app.prefs) }
+                    val context = withContext(io) { backupContext(server, job, retry) }
+                    reached = true
                     val resolver = app.contentResolver
                     for (rule in rules) {
                         job.ensureActive()
                         if (schedule.network() != network) throw IOException("Wi-Fi changed")
                         try {
-                            val plan = withContext(io) { prepare(resolver, server, listOf(rule), job, retry).single() }
-                            reached = true
+                            val plan = withContext(io) {
+                                context.plan(rule) { target, previous -> scan(resolver, target, previous, job) }
+                            }
                             if (plan.files.isEmpty()) continue
                             if (!foreground) {
                                 val notification = notice("Preparing files…", active = true)
@@ -104,8 +110,10 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                                 foreground = true
                             }
                             var updated = 0L
+                            val before = sent
                             val result = withContext(io) {
-                                transfer({ app.openBackupSource(it) }, server, listOf(plan), job, retry) { title, done, _, _ ->
+                                transfer({ app.openBackupSource(it) }, server, listOf(plan), job, retry) { title, done, bytes, _ ->
+                                    sent = before + bytes
                                     manual.message = "Automatic • ${rule.name}\n$title\n$done of ${plan.files.size} checked"
                                     manual.fraction = done.toFloat() / plan.files.size
                                     val now = SystemClock.elapsedRealtime()
@@ -132,8 +140,9 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 schedule.current = task
                 task.await()
             }
-            schedule.checked(network)
-            val summary = "$uploaded uploaded • $skipped identical • $conflicts conflicts kept separately" + if (retries > 0) " • $retries retries" else ""
+            schedule.checked(network, issue == null)
+            val stats = transferStats(app, sent, SystemClock.elapsedRealtime() - start, retries)
+            val summary = "$uploaded uploaded • $skipped identical • $conflicts conflicts kept separately • $stats"
             if (issue != null) {
                 val text = "$failed rule(s) incomplete • $summary • $issue"
                 schedule.report(text)
@@ -144,7 +153,7 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 manual.record("Automatic • $summary", true)
                 if (options.successes) notify(OUTCOME, summary)
             } else {
-                schedule.report("Up to date")
+                schedule.report("Up to date • No new files found" + if (retries > 0) " • $retries retries" else "")
                 if (retries > 0) manual.record("Automatic • Connection recovered after $retries retries", showOnHome = false)
                 manual.message = ""
             }

@@ -28,11 +28,22 @@ fun AutoStatus(state: Pairing) {
         Panel { Item(Mark.Cloud, "Automatic backups off", "Enable in Settings") }
         return
     }
+    val next by remember(schedule) { schedule.upcomingChecks() }.collectAsState(initial = null)
     val conditions = buildList {
         if (options.arrival && !schedule.callbackError) add("On Wi-Fi connection")
         add(options.frequency())
         if (options.charging) add("Charging only")
         if (options.threshold > 0) add("Battery ≥ ${options.threshold}%")
+    }
+    val details = buildList {
+        add(conditions.joinToString(" • "))
+        next?.let {
+            val whenText = java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault())
+                .format(java.time.format.DateTimeFormatter.ofPattern("d MMM HH:mm"))
+            add(if (it > System.currentTimeMillis()) "Next scheduled window • $whenText"
+                else "Scheduled check due • Waiting for Android and backup conditions")
+        }
+        if (schedule.status.isNotEmpty()) add(schedule.status)
     }
     Panel {
         Item(Mark.Cloud, when (count) {
@@ -40,7 +51,7 @@ fun AutoStatus(state: Pairing) {
             1 -> "1 automatic rule"
             else -> "$count automatic rules"
         }, if (count == 0) "Turn on Automatic backup for a rule in Backup rules."
-        else conditions.joinToString(" • ") + if (schedule.status.isEmpty()) "" else "\n${schedule.status}")
+        else details.joinToString("\n"))
     }
 }
 

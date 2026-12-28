@@ -111,8 +111,8 @@ jobs:
           set -euo pipefail
           apk="HomeCloud-Android-${GITHUB_REF_NAME#v}.apk"
           title="HomeCloud Android $GITHUB_REF_NAME"
-          if [[ "$GITHUB_REF_NAME" == v0.2.0 ]]; then
-            title="HomeCloud v0.2.0 — Public Beta"
+          if [[ "$GITHUB_REF_NAME" == v0.2.* ]]; then
+            title="HomeCloud $GITHUB_REF_NAME — Public Beta"
           fi
           gh api -H 'Accept: application/vnd.github.raw+json' \
             "repos/$GITHUB_REPOSITORY/contents/RELEASE_NOTES.md?ref=$GITHUB_SHA" > notes.md

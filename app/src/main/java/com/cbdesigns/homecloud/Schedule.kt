@@ -6,6 +6,7 @@ import android.net.*
 import android.os.*
 import androidx.compose.runtime.*
 import androidx.work.*
+import kotlinx.coroutines.flow.map
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
@@ -38,6 +39,12 @@ data class Options(
 internal fun automaticRules(settings: Options, rules: List<Rule>) =
     if (settings.enabled) rules.filter { it.automatic } else emptyList()
 
+internal fun Options.needsWatcher() = enabled && arrival && minutes > 15
+
+// Coalesce a timer and a successful Wi-Fi check. Never delay explicit retries.
+internal fun skipAutomaticCheck(arrival: Boolean, retry: Boolean, sameNetwork: Boolean, ageMs: Long) =
+    !retry && sameNetwork && (arrival || ageMs in 0L until 120_000L)
+
 internal fun dailyDelay(now: LocalDateTime, minute: Int): Long {
     val target = now.toLocalDate().atStartOfDay().plusMinutes(minute.toLong())
     return java.time.Duration.between(now, if (target.isBefore(now)) target.plusDays(1) else target).toMillis()
@@ -62,7 +69,13 @@ class Schedule(private val app: CloudApp, private val prefs: SharedPreferences) 
         }
     }
     fun needsCheck(network: Network) = prefs.getLong("lastWifi", -1L) != network.networkHandle
-    fun checked(network: Network) {
+    private var lastSuccessMs = -1L
+    fun shouldSkip(network: Network, arrival: Boolean, retry: Boolean): Boolean {
+        val age = if (lastSuccessMs < 0) -1 else android.os.SystemClock.elapsedRealtime() - lastSuccessMs
+        return skipAutomaticCheck(arrival, retry, !needsCheck(network), age)
+    }
+    fun checked(network: Network, succeeded: Boolean) {
+        lastSuccessMs = if (succeeded) android.os.SystemClock.elapsedRealtime() else -1L
         prefs.edit().putLong("lastWifi", network.networkHandle).apply()
     }
     fun restoreIfNeeded() {
@@ -102,6 +115,11 @@ class Schedule(private val app: CloudApp, private val prefs: SharedPreferences) 
         .get(4, TimeUnit.SECONDS).firstOrNull { !it.state.isFinished }?.nextScheduleTimeMillis
         ?.takeIf { it > 0 && it != Long.MAX_VALUE }
 
+    fun upcomingChecks() = manager.getWorkInfosForUniqueWorkFlow(TIMER).map { work ->
+        work.firstOrNull { !it.state.isFinished }?.nextScheduleTimeMillis
+            ?.takeIf { it > 0 && it != Long.MAX_VALUE }
+    }
+
     private fun constraints(): Constraints {
         val builder = Constraints.Builder().setRequiresCharging(options.charging)
         if (Build.VERSION.SDK_INT >= 28) builder.setRequiredNetworkRequest(wifi, NetworkType.CONNECTED)
@@ -118,6 +136,7 @@ class Schedule(private val app: CloudApp, private val prefs: SharedPreferences) 
             cm.unregisterNetworkCallback(listener)
             listening = false
         }
+        lastSuccessMs = -1L
         prefs.edit().remove("lastWifi").apply()
         if (!active) {
             manager.cancelUniqueWork(TIMER)
@@ -132,10 +151,12 @@ class Schedule(private val app: CloudApp, private val prefs: SharedPreferences) 
             restoreIfNeeded()
             // If Android has reclaimed the process, the next Wi-Fi job compares
             // connection handles locally. No SSID lookup or repeated folder scan.
-            val watch = PeriodicWorkRequestBuilder<AutoWorker>(15, TimeUnit.MINUTES)
-                .setInputData(workDataOf("arrival" to true))
-                .setInitialDelay(15, TimeUnit.MINUTES).setConstraints(constraints()).build()
-            manager.enqueueUniquePeriodicWork(WATCH, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, watch)
+            if (options.needsWatcher()) {
+                val watch = PeriodicWorkRequestBuilder<AutoWorker>(15, TimeUnit.MINUTES)
+                    .setInputData(workDataOf("arrival" to true))
+                    .setInitialDelay(15, TimeUnit.MINUTES).setConstraints(constraints()).build()
+                manager.enqueueUniquePeriodicWork(WATCH, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, watch)
+            }
             enqueue(false)
         }
     }
@@ -143,7 +164,7 @@ class Schedule(private val app: CloudApp, private val prefs: SharedPreferences) 
     fun enqueue(retry: Boolean) {
         if (!active || !retry && !options.arrival) return
         val work = OneTimeWorkRequestBuilder<AutoWorker>().setConstraints(constraints())
-            .setInputData(workDataOf("arrival" to !retry))
+            .setInputData(workDataOf("arrival" to !retry, "explicitRetry" to retry))
             .setInitialDelay(if (retry) 0L else 12L, TimeUnit.SECONDS)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 2, TimeUnit.MINUTES).build()
         manager.enqueueUniqueWork(if (retry) RETRY else JOIN, ExistingWorkPolicy.KEEP, work)

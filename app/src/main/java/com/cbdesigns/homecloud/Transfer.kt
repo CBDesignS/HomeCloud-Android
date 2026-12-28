@@ -56,6 +56,9 @@ internal class RecentFiles {
     fun ordered() = newest.sortedWith(sourceOrder)
 }
 
+internal fun eligibleTimestamp(modified: Long, previous: Long, since: Long, cutoff: Long) =
+    modified > previous && modified >= since && modified <= cutoff
+
 internal fun scan(resolver: ContentResolver, rule: Rule, previous: Long, job: Job, recent: Boolean = false): Plan {
     // Exclude the current partial second for providers with whole-second timestamps.
     val cutoff = System.currentTimeMillis() / 1000 * 1000 - 1
@@ -75,13 +78,14 @@ internal fun scan(resolver: ContentResolver, rule: Rule, previous: Long, job: Jo
         val (id, display, type, bytes, date) = columns.map { c.getColumnIndexOrThrow(it) }
         while (c.moveToNext()) {
             job.ensureActive()
+            val modified = c.getLong(date)
+            // Most entries are unchanged. Skip those before allocating names and MIME strings.
+            if (modified > 0 && !eligibleTimestamp(modified, previous, rule.since, cutoff)) continue
             val name = c.getString(display) ?: throw PairProblem("A file has no name.")
             if (name.startsWith("homecloud-") && name.endsWith(".part") && name.length == 51) continue
             val mime = c.getString(type).orEmpty()
             if (name.startsWith(".") || mime == Document.MIME_TYPE_DIR || !accepts(rule.filter, mime)) continue
-            val modified = c.getLong(date)
             if (modified <= 0) throw PairProblem("Cannot determine the modification time of $name.")
-            if (modified <= previous || modified < rule.since || modified > cutoff) continue
             val size = c.getLong(bytes)
             if (size !in 1L..(64L shl 30)) throw PairProblem("Check $name. Files must be 1 byte to 64 GiB.")
             if (name.toByteArray().size > 255 || name.any { it in "/\\:" || it.isISOControl() } || !names.add(name))
@@ -93,16 +97,25 @@ internal fun scan(resolver: ContentResolver, rule: Rule, previous: Long, job: Jo
     return Plan(rule, newest?.ordered() ?: files.sortedWith(sourceOrder), cutoff, previous, names.size)
 }
 
-internal fun prepare(resolver: ContentResolver, server: JSONObject, rules: List<Rule>, job: Job,
-    onRetry: (Int) -> Unit = {}): List<Plan> {
+internal class BackupContext(private val history: JSONObject, private val allowed: Map<String, Destination>) {
+    fun plan(rule: Rule, read: (Rule, Long) -> Plan): Plan {
+        val dest = allowed[rule.destination] ?: throw PairProblem("Refresh destinations and edit ${rule.name}.")
+        return read(rule.copy(label = dest.label), history.optLong(rule.id, 0))
+    }
+}
+
+// Fetch once per run. Each rule still scans and transfers separately.
+internal fun backupContext(server: JSONObject, job: Job, onRetry: (Int) -> Unit): BackupContext {
     val device = retryIo(job, onRetry) { request(server, "device") }
     check(device.getString("device_id") == server.getString("device_id"))
-    val history = device.getJSONObject("rules")
     val allowed = retryIo(job, onRetry) { destinations(server) }.associateBy { it.id }
-    return rules.map { rule ->
-        val dest = allowed[rule.destination] ?: throw PairProblem("Refresh destinations and edit ${rule.name}.")
-        scan(resolver, rule.copy(label = dest.label), history.optLong(rule.id, 0), job)
-    }
+    return BackupContext(device.getJSONObject("rules"), allowed)
+}
+
+internal fun prepare(resolver: ContentResolver, server: JSONObject, rules: List<Rule>, job: Job,
+    onRetry: (Int) -> Unit = {}): List<Plan> {
+    val context = backupContext(server, job, onRetry)
+    return rules.map { context.plan(it) { rule, previous -> scan(resolver, rule, previous, job) } }
 }
 
 private fun encode(value: String) = URLEncoder.encode(value, "UTF-8")
