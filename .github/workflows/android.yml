@@ -110,6 +110,14 @@ jobs:
         run: |
           set -euo pipefail
           apk="HomeCloud-Android-${GITHUB_REF_NAME#v}.apk"
+          title="HomeCloud Android $GITHUB_REF_NAME"
+          if [[ "$GITHUB_REF_NAME" == v0.2.0 ]]; then
+            title="HomeCloud v0.2.0 — Public Beta"
+          fi
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/RELEASE_NOTES.md?ref=$GITHUB_SHA" > notes.md
+          test -s notes.md
+          grep -Fq "$GITHUB_REF_NAME" notes.md
+          grep -Fq "$apk" notes.md
           gh release create "$GITHUB_REF_NAME" "$apk" "$apk.sha256" \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --title "HomeCloud Android $GITHUB_REF_NAME" \
-            --notes "Download $apk to install or update HomeCloud. Check the SHA-256 file before installing. Private v0.1.17 hardening release. Stricter QR validation and a size limit for update responses. Test with a disposable folder first. On Android 10 or later, open Backup rules and tap Allow original media. Android can hide GPS tags until you grant permission. HomeCloud requests originals automatically after that. Review older copies with Full verification."
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "$title" --notes-file notes.md

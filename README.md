@@ -2,7 +2,11 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**v0.1.17 · Build 19 · Private beta hardening**
+**HomeCloud v0.2.0 · Public Beta · Android 8 or later · Build 20**
+
+[What changed and known limits](RELEASE_NOTES.md) · [Report a security concern](SECURITY.md) · [Third-party notices](app/src/main/assets/THIRD_PARTY_NOTICES.txt)
+
+Keep an independent copy of important files. Start with a disposable folder and check a restored file before enabling automatic backups.
 
 [Install the signed APK](https://github.com/CBDesignS/HomeCloud-Android/releases/latest) · [Setup](#get-started) · [Privacy](PRIVACY.md) · [Release checks](RELEASE_READINESS.md)
 
@@ -100,7 +104,7 @@ The temporary HTTPS fixture uses generated files and a disposable device. It sim
 
 ## Build the app
 
-Open the project in Android Studio with Android SDK 35, Build Tools 35.0.0, Gradle 8.11.1 and JDK 17 or 21. Run the app module or run `gradle :app:assembleDebug` from the project root. The locally signed debug package appears at `app/build/outputs/apk/debug/app-debug.apk`. Install on Android 8.0 or later.
+Open the project in Android Studio with Android SDK 35, Build Tools 35.0.0, Gradle 8.14.9 and JDK 17 or 21. Run the app module or run `gradle :app:assembleDebug` from the project root. The locally signed debug package appears at `app/build/outputs/apk/debug/app-debug.apk`. Install on Android 8.0 or later.
 
 ### Checking for updates
 
@@ -120,9 +124,9 @@ The script expects the HomeCloud alias in `HomeCloud-Android.jks` and a Windows 
 
 ### GitHub Actions and signed releases
 
-Download the APK from [GitHub Releases](https://github.com/CBDesignS/HomeCloud-Android/releases/latest) while signed in with access to this private repository. The accompanying .sha256 file contains its checksum.
+Download the APK from [GitHub Releases](https://github.com/CBDesignS/HomeCloud-Android/releases/latest). If the repository is still private, sign in with an authorised account. The accompanying .sha256 file contains its checksum.
 
-Pushes to main or development and manual runs test and build an unsigned APK for validation. To publish, first promote the tested commit to main, then create a fresh version tag such as `v0.1.17` matching version.properties. The signing prerequisite checks that the pushed tag and main still resolve to that commit. The [workflow](https://github.com/CBDesignS/HomeCloud-Android/actions/workflows/android.yml) checks the package, version and alignment. A separate job verifies the build checksum, signs with the permanent key, checks the certificate fingerprint and publishes the signed APK and checksum. Release tags must be unique.
+Pushes to main or development and manual runs test and build an unsigned APK for validation. To publish, first promote the tested commit to main, then create a fresh version tag such as `v0.2.0` matching version.properties. The signing prerequisite checks that the pushed tag and main still resolve to that commit. The [workflow](https://github.com/CBDesignS/HomeCloud-Android/actions/workflows/android.yml) checks the package, version and alignment. A separate job verifies the build checksum, signs with the permanent key, checks the certificate fingerprint and publishes the signed APK and checksum. Release tags must be unique.
 
 The android-release environment allows version tags matching `v*`. Its encrypted secrets are HOMECLOUD_KEYSTORE_BASE64 and HOMECLOUD_KEYSTORE_PASSWORD. Restrict who can push tags and review workflow changes before tagging. Keep the offline recovery copy. Local signing remains available for recovery.
 
@@ -234,6 +238,7 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 | 0.1.15 | Original media access for backups, verification and repairs. Renamed the central tab to Backup rules. |
 | 0.1.16 | Private beta preparation, installation guide, update fixtures and release tag checks |
 | 0.1.17 | Stricter QR invitation checks, a 256 KiB limit on GitHub update responses and clearer original media setup |
+| 0.2.0 | Public beta preparation, updated build dependencies, security reporting and packaged third-party notices |
 | Next | Measure battery use and reliability across multiple days, Wi-Fi changes, restarts and large transfers |
 
 Remote access and advanced media management are future features.

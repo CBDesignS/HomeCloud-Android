@@ -1,8 +1,15 @@
-# HomeCloud v0.1.17 release review
+# HomeCloud v0.2.0 release checklist
 
-**Keep both repositories private.** Android build 19 and the companion Docker service are candidates for broader testing. This maintainer review still needs independent security assessment.
+**Prepared privately.** Build 20 targets a standard GitHub release titled **HomeCloud v0.2.0 — Public Beta**. The Android checker excludes GitHub prereleases. Creating the version tag triggers signing and publication, so wait for explicit launch approval.
 
-## What was exercised
+## Preparation
+
+- The paired Pixel 10 running v0.1.17 showed an HTTPS connection and both rules after the NAS upgrade. A clean debug installation and a new pairing were exercised separately.
+- Kotlin and Compose build plugins move to 2.4.21 following [the build cache advisory](https://github.com/advisories/GHSA-r937-wjx7-w2jp). The wrapper pins Gradle 8.14.9. The APK includes [runtime licences](app/src/main/assets/THIRD_PARTY_NOTICES.txt).
+- The companion Docker build upgrades pip to 26.3.1. [The Pillow advisory](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) concerns ImageMath operations absent from this source. Track upstream fixes. Package checks do not cover every transitive build tool or operating system package.
+- [Security reporting](SECURITY.md) and [release notes](RELEASE_NOTES.md) are prepared. Refresh the notes with the tag and APK filename before every new release.
+
+## Existing evidence from v0.1.17 and earlier
 
 | Area | Evidence |
 | --- | --- |
@@ -17,15 +24,12 @@
 
 Both projects use the MIT licence. The Android workflow builds without signing credentials. A separate check requires a new, non-forced version tag matching the current main commit. The signing job verifies the unsigned digest and permanent signer fingerprint. Workflow checks cannot prevent someone with write access from changing the workflow itself. Never commit the signing key, recovery ZIP, local credentials or production screenshots.
 
-## Before changing visibility
+## Launch gates
 
-- [ ] Establish a private security reporting contact. Verify write access, protection for main, release tags and workflow changes, and environment access. GitHub denied the private ruleset and dependency alert queries during this review.
-- [ ] Review dependency advisories, licences and notices for transitive libraries, build tooling and the container base image. Review certificate pinning independently and check the remaining lint warnings. Decide whether the historic LAN address is acceptable. Inspect earlier binaries and any newer logs before publication.
-- [ ] Repeat fresh camera pairing on Android 8 and a current device against a disposable LAN server. Check camera refusal, an expired invitation, revocation, folder permission loss and a changed certificate. Keep the existing paired installation intact.
-- [ ] Measure background jobs across reboots, Wi-Fi transitions, low battery and large video batches. Test interrupted restores, lack of space and a recovery on isolated ARM64 hardware using the [server recovery drill](https://github.com/CBDesignS/HomeCloud-Docker#troubleshooting-and-recovery).
-- [ ] Verify an older build discovers a real public release and the current version offers no downgrade. The checker uses GitHub's latest stable release. A GitHub prerelease will not be offered.
-- [ ] Authorise visibility changes separately. Keep a tested offline signing recovery copy and use increasing build numbers for fixes.
+1. Review the historic private address in Docker history, earlier release assets, workflow logs and visibility consequences. Do not publish sensitive diagnostics. Review outstanding advisories for the exact container base image. Check the offline signing backup.
+2. Obtain explicit permission to publish. Promote both reviewed development commits to main. Check write access and the release environment. Ensure the workflow and version properties match the intended release.
+3. When visibility permits, enable private vulnerability reporting, dependency alerts and protection for main, workflow edits and version tags. Verify the reporting links. Restrict version tag creation to authorised maintainers and prevent replacement or deletion. Do this before tagging.
+4. Publish Docker from its reviewed v0.2.0 source and release notes. Tag Android v0.2.0 once, verify the APK signer and checksum, then check discovery on an older phone and no downgrade prompt on build 20.
+5. Track physical camera pairing on a clean installation, Android 8 coverage, background battery use and Wi-Fi transitions during beta. The previous automated QR check used an image rather than the camera.
 
-## Repeat locally
-
-Run `./gradlew :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease` on Linux. In the Docker checkout, install requirements-test.txt in a disposable Python environment and run `python -m unittest discover`. With both repositories side by side, run `python test_loopback.py ./gradlew` from Android using an executable wrapper or the absolute path to Gradle. See the [setup guide](README.md) for a first backup and restore.
+The prior assessment was a maintainer review. No independent security certification is claimed.
