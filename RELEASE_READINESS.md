@@ -1,17 +1,17 @@
-# HomeCloud v0.1.16 release review
+# HomeCloud v0.1.17 release review
 
-**Keep both repositories private.** Android build 18 and the companion Docker service are candidates for broader testing. This maintainer review still needs independent security assessment.
+**Keep both repositories private.** Android build 19 and the companion Docker service are candidates for broader testing. This maintainer review still needs independent security assessment.
 
 ## What was exercised
 
 | Area | Evidence |
 | --- | --- |
-| Android | Release assembly and lint passed locally with 0 errors and 25 warnings. Sixteen standalone cases passed. The additional transfer test passed separately with the local HTTPS service. |
-| Device | A fresh debug package opened unpaired on a Pixel 10 and displayed the demo alongside the signed installation. No existing pairing was reset. |
-| Docker | 23 isolated Python tests passed. A loopback client decoded a new QR, checked the certificate, paired, exercised destination restrictions and verified the bytes and timestamps of three synthetic photos. A repeat skipped all three. |
+| Android | Release assembly and lint passed locally with 0 errors and 25 warnings. Eighteen standalone cases passed. The additional transfer test passed separately with the local HTTPS service. |
+| Device | A clean Pixel 10 debug installation decoded a QR image, paired over HTTPS and saw only Mobile Files. The stored credential and checkpoint survived an app restart. The physical camera was outside this automated check. |
+| Docker | All 25 isolated tests passed locally and on ARM64, including recovery of configuration and Mobile Files. In the live isolated container the Pixel uploaded one 4,194,321-byte sample. Every byte matched. The second pass skipped the file without a conflict. |
 | Integrity | Same-name files with different contents are preserved separately. The v0.1.15 Pixel reader and NAS fixture checks matched the originals for a GPS-tagged JPEG and MP4. Full verification reads file contents and can be slow for large videos. |
 | Updates | Synthetic GitHub responses cover an older, current and newer install, private or unavailable releases, wrong assets, drafts and prereleases. No anonymous live discovery was claimed. |
-| Source and logs | Before this change, reviewed 23 Android and 22 Docker revisions and 30 workflow logs for selected key, token and personal identifier patterns. No matching private keys or access tokens surfaced. The test credentials and private IPv4 examples are fixtures. An older Docker README includes a LAN address. Seven earlier releases had only expected APK and checksum asset names. This scan cannot exclude every secret or inspect all binary contents. |
+| Source and logs | During the v0.1.16 review, checked 23 Android and 22 Docker revisions and 30 workflow logs for selected key, token and personal identifier patterns. No matching private keys or access tokens surfaced. The test credentials and private IPv4 examples are fixtures. An older Docker README includes a LAN address. Seven earlier releases had only expected APK and checksum asset names. This scan cannot exclude every secret or inspect all binary contents. |
 
 ## Release controls
 

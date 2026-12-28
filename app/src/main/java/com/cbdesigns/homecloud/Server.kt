@@ -13,13 +13,22 @@ data class Destination(val id: String, val label: String)
 
 private val secret = Regex("[A-Za-z0-9_-]{43}")
 
+private fun JSONObject.requiredText(key: String): String {
+    val text = opt(key)
+    require(text is String && text.isNotBlank() && text.none { it.isISOControl() })
+    return text
+}
+
 fun invitation(raw: String): JSONObject {
     require(raw.length <= 4096)
     val qr = JSONObject(raw)
-    require(qr.getInt("v") == 1 && qr.getString("server").isNotBlank())
-    require(qr.getString("name").isNotBlank() && secret.matches(qr.getString("code")))
-    require(qr.getString("sha256").matches(Regex("[a-f0-9]{64}")))
-    val address = qr.getString("url")
+    require(qr.opt("v") == 1)
+    require(qr.requiredText("server").length <= 128)
+    val name = qr.requiredText("name")
+    require(name.codePointCount(0, name.length) <= 64)
+    require(secret.matches(qr.requiredText("code")))
+    require(qr.requiredText("sha256").matches(Regex("[a-f0-9]{64}")))
+    val address = qr.requiredText("url")
     val uri = URI(address)
     require(uri.port in 1..65535 && address == "https://${uri.host}:${uri.port}")
     val ip = uri.host.split('.').map { it.toInt().also { n -> require(n in 0..255) } }
@@ -124,10 +133,10 @@ internal fun request(server: JSONObject, endpoint: String, payload: JSONObject? 
 
 fun exchange(qr: JSONObject): JSONObject {
     val result = request(qr, "pair", JSONObject().put("code", qr.getString("code")))
-    require(secret.matches(result.getString("token")))
+    require(secret.matches(result.requiredText("token")))
     return JSONObject().apply {
         for (field in listOf("url", "sha256", "name", "server")) put(field, qr.getString(field))
-        put("device_id", result.getString("device_id"))
+        put("device_id", result.requiredText("device_id"))
         put("token", result.getString("token"))
     }
 }

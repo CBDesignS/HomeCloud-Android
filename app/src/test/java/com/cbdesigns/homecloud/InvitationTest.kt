@@ -15,6 +15,16 @@ class InvitationTest {
             assertEquals(url, invitation(qr(url).toString()).getString("url"))
     }
 
+    @Test fun rejectsCoercedFieldsAndInvalidDisplayNames() {
+        val url = "https://192.168.5.2:8443"
+        for ((key, value) in listOf("v" to "1", "server" to 123, "name" to JSONObject.NULL,
+                "name" to "A\nB", "name" to "a".repeat(65), "code" to true)) {
+            assertThrows(IllegalArgumentException::class.java) { invitation(qr(url).put(key, value).toString()) }
+        }
+        val valid = "🌳".repeat(64)
+        assertEquals(valid, invitation(qr(url).put("name", valid).toString()).getString("name"))
+    }
+
     @Test fun rejectsUnsupportedInvitations() {
         val valid = "https://192.168.5.2:8443"
         val invalid = listOf(qr("http://192.168.5.2:8443"), qr("https://example.org:443"),

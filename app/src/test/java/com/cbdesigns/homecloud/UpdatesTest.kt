@@ -18,6 +18,18 @@ class UpdatesTest {
         )) assertNull(releaseResult(200, incomplete, "0.1.16").newer)
     }
 
+    @Test fun limitsReleaseResponsesBeforeParsing() {
+        val good = response("0.2.0")
+        val exact = good.padEnd(RELEASE_LIMIT)
+        assertEquals(exact, releaseBody(exact.byteInputStream()))
+        val oversized = (exact + "extra").byteInputStream()
+        assertNull(releaseBody(oversized))
+        assertEquals(4, oversized.available())
+        assertNull(releaseResult(200, exact + " ", "0.1.17").newer)
+        assertNull(releaseResult(200, good.replace("false", "\"false\""), "0.1.17").newer)
+        assertNull(releaseResult(200, good.replace("100", "\"100\""), "0.1.17").newer)
+    }
+
     @Test fun numericVersions() {
         assertEquals("0.1.10", releaseResult(200, response("0.1.10"), "0.1.9").newer)
         assertNull(releaseResult(200, response("0.1.9"), "0.1.10").newer)

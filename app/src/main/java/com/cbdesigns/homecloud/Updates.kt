@@ -22,16 +22,30 @@ private const val REPO = "CBDesignS/HomeCloud-Android"
 private const val RELEASES = "https://github.com/$REPO/releases"
 private val versionPattern = Regex("""(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)""")
 
+// Cap decoded HTTP content even when the response omits Content-Length.
+internal const val RELEASE_LIMIT = 256 * 1024
+
+internal fun releaseBody(source: java.io.InputStream): String? {
+    val output = java.io.ByteArrayOutputStream()
+    val chunk = ByteArray(8192)
+    while (true) {
+        val count = source.read(chunk, 0, minOf(chunk.size, RELEASE_LIMIT + 1 - output.size()))
+        if (count < 0) return output.toString("UTF-8")
+        if (count == 0 || output.size() + count > RELEASE_LIMIT) return null
+        output.write(chunk, 0, count)
+    }
+}
+
 internal data class UpdateResult(val message: String, val newer: String? = null)
 
 internal fun releaseResult(status: Int, body: String, installed: String): UpdateResult {
     if (status == 404) return UpdateResult("Release details are private or unavailable. Open GitHub and sign in to compare versions.")
     if (status == 403 || status == 429) return UpdateResult("GitHub limited this check. Try again later.")
     val invalid = UpdateResult("Couldn’t verify the latest release. Try again later.")
-    if (status != 200) return invalid
+    if (status != 200 || body.length > RELEASE_LIMIT) return invalid
     return try {
         val json = JSONObject(body)
-        if (json.getBoolean("draft") || json.getBoolean("prerelease")) return invalid
+        if (json.opt("draft") != false || json.opt("prerelease") != false) return invalid
         val tag = json.getString("tag_name")
         val latest = tag.removePrefix("v")
         if (!tag.startsWith("v") || !versionPattern.matches(latest)) return invalid
@@ -39,7 +53,7 @@ internal fun releaseResult(status: Int, body: String, installed: String): Update
         if ((0 until assets.length()).none {
             val asset = assets.getJSONObject(it)
             asset.optString("name") == "HomeCloud-Android-$latest.apk" &&
-                asset.optString("state") == "uploaded" && asset.optLong("size") > 0
+                asset.optString("state") == "uploaded" && (asset.opt("size") as? Number)?.toLong()?.let { it > 0 } == true
         }) return invalid
         val comparison = latest.split('.').map { it.toInt() }
             .zip(installed.split('.').map { it.toInt() })
@@ -60,7 +74,7 @@ private fun checkRelease(): UpdateResult = try {
         connection.instanceFollowRedirects = false
         connection.setRequestProperty("User-Agent", "HomeCloud-Android")
         val code = connection.responseCode
-        val body = if (code == 200) connection.inputStream.bufferedReader().use { it.readText() } else ""
+        val body = if (code == 200) connection.inputStream.use { releaseBody(it).orEmpty() } else ""
         releaseResult(code, body, BuildConfig.VERSION_NAME)
     } finally { connection.disconnect() }
 } catch (_: Exception) {

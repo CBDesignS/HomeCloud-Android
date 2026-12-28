@@ -2,7 +2,7 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**v0.1.16 · Build 18 · Private beta preparation**
+**v0.1.17 · Build 19 · Private beta hardening**
 
 [Install the signed APK](https://github.com/CBDesignS/HomeCloud-Android/releases/latest) · [Setup](#get-started) · [Privacy](PRIVACY.md) · [Release checks](RELEASE_READINESS.md)
 
@@ -12,7 +12,8 @@ HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com
 
 1. Choose **Explore demo** to see the dashboard with fictional data. Exit demo to connect.
 2. Set up the [Docker server](https://github.com/CBDesignS/HomeCloud-Docker) on your LAN. Create a **Mobile Files** test destination. Scan a device invitation restricted to that folder and check the address.
-3. In **Backup rules**, select a disposable phone folder and a few sample files. Run the rule, verify the files and download one to check the restored copy. Keep an independent backup before adding personal folders.
+3. For photos or videos on Android 10 or newer, tap **Backup rules → Allow original media** and grant access. [Read about location privacy](#preserve-original-media) before enabling unattended backups.
+4. In **Backup rules**, select a disposable phone folder and a few sample files. Run the rule, verify the files and download one to check the restored copy. Keep an independent backup before adding personal folders.
 
 ### Troubleshooting
 
@@ -25,6 +26,8 @@ HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com
 | Update details unavailable | Private releases require an authorised GitHub session in the browser. The built-in check sends no account token. |
 
 ## Preserve original media
+
+**Why permission matters.** Android can hide embedded GPS coordinates when an app reads photos and videos. Even when a file looks identical, that change affects its checksum. HomeCloud automatically requests the original for each backup, full check and repair. Only you can grant the Android permission. If you already granted it and HomeCloud shows access is allowed, no further setup is needed.
 
 On Android 10 and newer, open **Backup rules → Allow original media** and grant access to embedded media locations. If Android offers limited access, it can expire. Choose **Allow all** for unattended backups. The same control is available in Settings. This allows original GPS tags to reach your NAS and anyone authorised to access those files. The app does not request live location or scan your entire gallery.
 
@@ -64,6 +67,8 @@ Open **Settings → Diagnostics** to check Wi-Fi, power, phone storage, notifica
 ## Get started
 
 On the same Wi-Fi as your NAS, choose **Scan QR Code**, allow camera access and scan the device invitation from **Devices**. Confirm the server address before pairing. This build accepts private IPv4 addresses and HTTPS only.
+
+Before adding a photo or video rule on Android 10 or newer, open **Backup rules → Allow original media**. If Android revokes access, grant it again and retry the affected backup. [See how HomeCloud handles GPS tags](#preserve-original-media).
 
 Tap a destination on Home to see files directly inside it. Switch between **Grid** and **List**, sort by date or name, pull down to refresh and use **Load more** after 100 files. Tap a photo for a full-screen preview or a supported video for playback. Other files show their details. The browser cannot delete, rename or move files. It requires the matching Docker development update. Existing pairs retain access to their allowed destinations, including files from other devices in shared folders.
 
@@ -117,7 +122,7 @@ The script expects the HomeCloud alias in `HomeCloud-Android.jks` and a Windows 
 
 Download the APK from [GitHub Releases](https://github.com/CBDesignS/HomeCloud-Android/releases/latest) while signed in with access to this private repository. The accompanying .sha256 file contains its checksum.
 
-Pushes to main or development and manual runs test and build an unsigned APK for validation. To publish, first promote the tested commit to main, then create a fresh version tag such as `v0.1.16` matching version.properties. The signing prerequisite checks that the pushed tag and main still resolve to that commit. The [workflow](https://github.com/CBDesignS/HomeCloud-Android/actions/workflows/android.yml) checks the package, version and alignment. A separate job verifies the build checksum, signs with the permanent key, checks the certificate fingerprint and publishes the signed APK and checksum. Release tags must be unique.
+Pushes to main or development and manual runs test and build an unsigned APK for validation. To publish, first promote the tested commit to main, then create a fresh version tag such as `v0.1.17` matching version.properties. The signing prerequisite checks that the pushed tag and main still resolve to that commit. The [workflow](https://github.com/CBDesignS/HomeCloud-Android/actions/workflows/android.yml) checks the package, version and alignment. A separate job verifies the build checksum, signs with the permanent key, checks the certificate fingerprint and publishes the signed APK and checksum. Release tags must be unique.
 
 The android-release environment allows version tags matching `v*`. Its encrypted secrets are HOMECLOUD_KEYSTORE_BASE64 and HOMECLOUD_KEYSTORE_PASSWORD. Restrict who can push tags and review workflow changes before tagging. Keep the offline recovery copy. Local signing remains available for recovery.
 
@@ -228,6 +233,7 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 | 0.1.14 | Per-rule quick and full verification, session pause, time estimates and confirmed repairs |
 | 0.1.15 | Original media access for backups, verification and repairs. Renamed the central tab to Backup rules. |
 | 0.1.16 | Private beta preparation, installation guide, update fixtures and release tag checks |
+| 0.1.17 | Stricter QR invitation checks, a 256 KiB limit on GitHub update responses and clearer original media setup |
 | Next | Measure battery use and reliability across multiple days, Wi-Fi changes, restarts and large transfers |
 
 Remote access and advanced media management are future features.
