@@ -114,7 +114,9 @@ HomeCloud is a **one-way backup** from phone to server. It does not mirror delet
 | A transfer fails | Keep the previous successful backup time and retry outstanding files. |
 | Nothing has changed | No files are uploaded. |
 
-Uploads preserve original bytes, embedded metadata and modification time. Names are preserved unless there is a conflict.
+Uploads preserve the bytes supplied by Android and the source modification time. Names are preserved unless there is a conflict. Android can mask embedded location information before HomeCloud reads a photo or video. The app does not request access to media locations in this build. See [Android’s shared media guidance](https://developer.android.com/training/data-storage/shared/media).
+
+A previous NAS copy may retain GPS metadata that is absent from the version Android supplies. The two can look identical but have different SHA-256 checksums. Full verification alone creates no copies. An upload or confirmed repair preserves both versions. Repeating the operation with unchanged bytes reuses the conflict copy. Check the metadata before removing either version. Removing a conflict copy can cause it to be recreated on the next repair or eligible upload.
 
 ### Integrity and name conflicts
 

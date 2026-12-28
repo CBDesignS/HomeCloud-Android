@@ -14,6 +14,10 @@ Connecting contacts the paired NAS over HTTPS using the certificate fingerprint 
 
 Backups can run without a prompt when enabled. Diagnostics can check the server. A transfer test leaves a small file in your selected destination. Copying a report uses the system clipboard. Review it before sharing and keep QR codes, credentials, server logs and private media out of issue reports.
 
+## Media locations
+
+Android may redact embedded location metadata before providing file contents. HomeCloud 0.1.14 does not request the media location permission. Any metadata still present in the supplied bytes goes to your server. A backup made by another method may retain location data and therefore have a different checksum.
+
 ## Other services
 
 Manual and optional daily update checks contact GitHub, which receives the network address and HTTP request information. HomeCloud sends no NAS credentials or media with the check. Automatic checks start off. Opening the release page uses your browser or GitHub app and any account signed in there. See [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
