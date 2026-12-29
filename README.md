@@ -2,7 +2,7 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**HomeCloud v0.2.8 · Public Beta · Android 8 or later · Build 32**
+**HomeCloud v0.2.9 · Public Beta · Android 8 or later · Build 33**
 
 [What changed and known limits](RELEASE_NOTES.md) · [Report a security concern](SECURITY.md) · [Third-party notices](app/src/main/assets/THIRD_PARTY_NOTICES.txt)
 
@@ -62,7 +62,7 @@ HomeCloud retries temporary network errors and HTTP 408, 500, 502, 503 and 504 u
 
 - **Backups** recheck the same filenames after interruption. If an upload reached the NAS but its reply was lost, the existing file can appear as skipped. A lost batch confirmation is checked against the device's saved rule history. Incomplete files restart from the beginning.
 - **Manual recovery** uses **Home → Review interrupted backup** to review the original rules again. If a rule changed or was removed, use **Backup rules** to select the current rule. The review never starts a manual upload on its own.
-- **Downloads and restores** retry the failed range in memory before writing it. Closing the app or stopping the transfer ends that session. Start again to recover unfinished files. Completed copies remain in place.
+- **Downloads and restores** retry the failed range in memory before writing it. Closing the app or stopping the transfer ends that session. Use **Review & resume** on Home to recover unfinished files. Completed copies remain in place.
 
 ## Diagnostics
 
@@ -103,7 +103,11 @@ Open one file and tap **Save or restore**. For several files, tap **Select** in 
 
 Check the destination, skipped names and space required before confirming. HomeCloud checks free space for Downloads and folders on primary phone storage. Other document providers may not report available space. The estimate excludes skipped files and cannot guarantee a provider will accept a write.
 
-Keep HomeCloud open. Progress shows bytes saved, percentage and estimated speed and time left when available. **Stop** keeps completed files. Choose **Retry unfinished** in the summary to review only failed or unstarted files. The retry applies to this session. Each unfinished file starts again. If a NAS file changed, refresh the browser and select the current version instead. Activity records the original NAS names and per-file results. NAS originals stay unchanged.
+Keep HomeCloud open. Progress shows bytes saved, percentage and estimated speed and time left when available. **Stop** keeps completed files. Choose **Retry unfinished** in the summary to review only failed or unstarted files.
+
+After an interruption or reboot, reconnect to your NAS and choose **Home > Review & resume**. HomeCloud remembers one transfer at a time. Completed files stay off the list. Missing files are unavailable. Changed files and files that may already have been saved start unticked. Check those before selecting them. Choose the phone destination again so HomeCloud can recheck names and available space where supported. Each unfinished file starts from the beginning.
+
+Use **Discard list** to clear the remaining work without deleting any copies. Activity records the original NAS names and per-file results. NAS originals stay unchanged.
 
 Open **Backup rules → Add backup rule** to select a folder with Android’s picker. The app persists read access for saved rules and releases it when the last rule using a folder is deleted. Choose **Save & run this rule** in the editor or **Run this rule** on a saved rule to review that rule alone. Cancelling the review keeps the saved settings.
 
@@ -282,7 +286,7 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 | 0.2.6 | Storage visibility, search, filtering, media navigation and Activity controls |
 | 0.2.7 | Searchable transfer details, per-rule Activity filters and totals for retained backup records |
 | 0.2.8 | Selective restore, multi-page selection, storage checks, progress, retry and per-file download history |
-| 0.2.9 (proposed) | Recover unfinished restores after an app restart. Review remaining files, recheck destination space and flag changed originals before retrying. |
+| 0.2.9 | Recover unfinished restores after an app restart. Review remaining files, recheck destination space and flag changed originals before retrying. |
 
 Remote access and advanced media management are future features.
 

@@ -35,6 +35,7 @@ internal fun RestoreDialogs(state: Restore) {
     }
     state.pending?.let { request ->
         val target = state.target
+        val recovery = request.recovery
         val plan = target?.plan
         val files = plan?.files ?: request.files
         val selected = request.files.size - request.excluded.size
@@ -44,13 +45,14 @@ internal fun RestoreDialogs(state: Restore) {
             Surface(Modifier.fillMaxSize()) {
                 Column(Modifier.safeDrawingPadding().padding(horizontal = 16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (target == null) "Review files" else "Confirm transfer",
+                        Text(if (target != null) "Confirm transfer" else if (recovery == null) "Review files" else "Resume transfer",
                             Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                         TextButton({ back() }) { Text(if (target == null) "Cancel" else "Back") }
                     }
                     if (target == null) {
                         Text("$selected of ${files.size} selected • ${size(bytes)}", style = MaterialTheme.typography.titleMedium)
-                        Note("Untick any files you want to leave out. NAS originals stay unchanged.")
+                        if (recovery == null) Note("Untick any files you want to leave out. NAS originals stay unchanged.")
+                        else Note("Choose a destination again. Unticked files stay on Home. Partial files start again.")
                     } else {
                         Text(target.label, style = MaterialTheme.typography.titleMedium)
                         val checked = target.plan
@@ -64,6 +66,15 @@ internal fun RestoreDialogs(state: Restore) {
                     state.warning?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     key(target) {
                         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                            if (target == null && recovery != null) {
+                                if (recovery.missing.isNotEmpty()) {
+                                    item { Text("Unavailable on NAS • ${recovery.missing.size}", color = MaterialTheme.colorScheme.error) }
+                                    items(recovery.missing) { name -> Note(name) }
+                                }
+                                if (recovery.changed.isNotEmpty() || recovery.uncertain.isNotEmpty()) item {
+                                    Note("Changed or possibly saved files need your approval. Check the phone before selecting them.")
+                                }
+                            }
                             items(files, key = { it.name }) { file ->
                                 val included = file.name !in request.excluded
                                 val skip = plan?.skips?.contains(file.name) == true
@@ -74,6 +85,10 @@ internal fun RestoreDialogs(state: Restore) {
                                     if (target == null) Checkbox(included, null, enabled = !state.preparing)
                                     Column(Modifier.weight(1f).padding(start = 8.dp)) {
                                         Text(file.name)
+                                        if (recovery?.changed?.contains(file.name) == true)
+                                            Text("Changed on NAS • Current version", color = MaterialTheme.colorScheme.error)
+                                        if (recovery?.uncertain?.contains(file.name) == true)
+                                            Text("Possibly saved • Check phone", color = MaterialTheme.colorScheme.error)
                                         Note(size(file.size) + when {
                                             skip -> " • Skip existing name"
                                             target != null -> " • Save"
@@ -128,7 +143,7 @@ internal fun RestoreDialogs(state: Restore) {
                     LinearProgressIndicator(progress = { fraction.toFloat() }, modifier = Modifier.fillMaxWidth())
                     Note("${(100 * fraction).toInt()}% • ${size(step.done)} of ${size(step.total)}")
                     step.rate?.let { Note("${size(it.bytesPerSecond)}/s • About ${timeLeft(it.secondsLeft)} left") }
-                    Note("Keep HomeCloud open. Stopping keeps completed files.")
+                    Note("Keep HomeCloud open. Stopping keeps completed files. Review unfinished files on Home.")
                 }
             }, confirmButton = { TextButton({ state.stop() }) { Text("Stop") } })
     }
@@ -142,4 +157,38 @@ internal fun RestoreDialogs(state: Restore) {
                 else TextButton({ state.dismiss() }) { Text("Done") }
             }, dismissButton = { if (state.retry != null) TextButton({ state.dismiss() }) { Text("Done") } })
     }
+}
+
+@Composable
+internal fun RecoveryPanel(state: Restore, folders: List<Destination>?) {
+    val queue = state.queue
+    if (state.progress != null || queue == null && !state.unreadable && !state.recovering) return
+    var discard by remember { mutableStateOf(false) }
+    val destination = folders?.find { it.id == queue?.destination }
+    Panel {
+        val count = queue?.files?.size ?: 0
+        val title = when {
+            state.recovering -> "Checking restore list…"
+            state.unreadable -> "Restore list unavailable"
+            count == 1 -> "1 unfinished file"
+            else -> "$count unfinished files"
+        }
+        val message = when {
+            state.recoveryError != null -> state.recoveryError.orEmpty()
+            queue == null -> "Checking saved progress"
+            folders == null -> "Reconnect to the NAS to review these files."
+            destination == null -> "Destination unavailable. Check device permissions."
+            else -> "${destination.label} • Last destination: ${queue.target}"
+        }
+        Item(Mark.Folder, title, message)
+        if (!state.recovering) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            if (!state.unreadable) Button({ state.resumeQueue() }, enabled = destination != null) { Text("Review & resume") }
+            TextButton({ discard = true }) { Text("Discard list") }
+        }
+    }
+    if (discard) AlertDialog(onDismissRequest = { discard = false },
+        title = { Text("Discard unfinished transfer?") },
+        text = { Text("This removes only the saved list. Completed files on your phone and originals on the NAS stay in place.") },
+        confirmButton = { TextButton({ discard = false; state.discardQueue() }) { Text("Discard list") } },
+        dismissButton = { TextButton({ discard = false }) { Text("Cancel") } })
 }

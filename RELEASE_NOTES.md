@@ -1,15 +1,15 @@
-# HomeCloud v0.2.8 — Public Beta
+# HomeCloud v0.2.9 — Public Beta
 
-## Changes since v0.2.7
+## Changes since v0.2.8
 
-- Select all matching files across pages. Review names and sizes, then untick anything you want to leave out.
-- Check the destination before saving. Existing names in a chosen folder are skipped. Downloads can create numbered copies. Primary storage checks warn when there is insufficient space.
-- See transfer progress, speed and estimated time remaining. Retry unfinished files from the summary without downloading completed copies again.
-- Tap a restore or download in Activity to see saved, skipped, failed and remaining files. History uses original NAS filenames.
+- Review an interrupted download or restore from Home after reopening the app or restarting your phone.
+- Skip completed copies and review changed, missing or possibly saved files before resuming.
+- Choose the destination again to refresh storage and filename checks. Partial files restart from the beginning.
+- Discard the unfinished list without removing saved files or NAS originals.
 
 ## Install or update
 
-Download **HomeCloud-Android-0.2.8.apk** and its **.sha256** file from this release. Compare the SHA-256 checksum before opening the APK. The existing HomeCloud signer is retained. Install build 32 over earlier versions without uninstalling it to preserve your pairing and rules.
+Download **HomeCloud-Android-0.2.9.apk** and its **.sha256** file from this release. Compare the SHA-256 checksum before opening the APK. The existing HomeCloud signer is retained. Install build 33 over earlier versions without uninstalling it to preserve your pairing and rules.
 
 For a new installation, scan a device invitation from **Devices**. On Android 10 or later, open **Settings → Allow original media**. Android may hide GPS tags until permission is granted. People with access to NAS copies can see embedded locations. If original access is unavailable, the affected media backup pauses. Test a small folder and a restore first.
 

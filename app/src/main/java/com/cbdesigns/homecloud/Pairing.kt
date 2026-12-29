@@ -121,6 +121,10 @@ class Pairing(app: Application) : AndroidViewModel(app) {
 
     fun forget() {
         if (busy || manual.running || cloud.testing) return
+        if (!restore.discardQueue()) {
+            error = "Wait for the restore to finish or check phone storage before forgetting this server."
+            return
+        }
         diagnostics.clear()
         manual.reset()
         schedule.reset()

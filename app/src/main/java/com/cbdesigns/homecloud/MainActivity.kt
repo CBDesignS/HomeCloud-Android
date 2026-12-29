@@ -282,6 +282,7 @@ private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit, open: (String
             folders != null -> "CONNECTED  ·  HTTPS"
             else -> "PAIRED  ·  OFFLINE"
         })
+        RecoveryPanel(state.restore, folders)
         if (state.rules.items.any { it.filter != "Audio" }) OriginalAccessPanel(onlyIfNeeded = true)
         if (folders != null || state.manual.running) ManualPanel(state)
         AutoStatus(state)
@@ -310,7 +311,7 @@ private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit, open: (String
     }
     if (forgetting) AlertDialog(onDismissRequest = { forgetting = false },
         title = { Text("Forget this server?") },
-        text = { Text("This clears the phone’s pairing, backup rules and folder permissions. Remove the device on the NAS to revoke access. Your files stay in place.") },
+        text = { Text("This clears the phone’s pairing, backup rules, saved restore list and folder permissions. Remove the device on the NAS to revoke access. Your files stay in place.") },
         confirmButton = { TextButton({ forgetting = false; state.forget() }) { Text("Forget") } },
         dismissButton = { TextButton({ forgetting = false }) { Text("Cancel") } })
 }
