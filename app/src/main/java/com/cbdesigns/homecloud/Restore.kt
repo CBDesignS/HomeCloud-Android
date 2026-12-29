@@ -16,7 +16,9 @@ import java.io.IOException
 import java.io.OutputStream
 import java.util.UUID
 
-internal data class RestoreRequest(val client: LibraryClient, val files: List<Entry>, val suggested: Uri?, val excluded: Set<String> = emptySet())
+internal data class RestoreRequest(val client: LibraryClient, val files: List<Entry>, val suggested: Uri?,
+    val destination: String, val excluded: Set<String> = emptySet(),
+    val recovery: RecoveryReview? = null, val prior: RestoreQueue? = null)
 internal data class Progress(val name: String, val index: Int, val count: Int, val done: Long, val total: Long,
     val rate: TransferRate? = null)
 internal data class RestoreTarget(val request: RestoreRequest, val tree: Uri?, val plan: RestorePlan, val label: String)
@@ -46,7 +48,7 @@ private fun ContentResolver.writeNew(uri: Uri, write: (OutputStream) -> Unit) {
 }
 
 @RequiresApi(29)
-private fun ContentResolver.download(name: String, job: Job, write: (OutputStream) -> Unit) {
+private fun ContentResolver.download(name: String, job: Job, publishing: () -> Unit, write: (OutputStream) -> Unit) {
     val values = ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, name)
         put(MediaStore.MediaColumns.MIME_TYPE, mime(name))
@@ -59,6 +61,7 @@ private fun ContentResolver.download(name: String, job: Job, write: (OutputStrea
     try {
         writeNew(uri, write)
         job.ensureActive()
+        publishing()
         val publish = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
         if (update(uri, publish, null, null) != 1) throw IOException("Could not publish download")
         published = true
@@ -67,7 +70,7 @@ private fun ContentResolver.download(name: String, job: Job, write: (OutputStrea
     }
 }
 
-private fun ContentResolver.restore(tree: Uri, name: String, job: Job, write: (OutputStream) -> Unit) {
+private fun ContentResolver.restore(tree: Uri, name: String, job: Job, publishing: () -> Unit, write: (OutputStream) -> Unit) {
     val folder = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
     // Never open a destination by its final name for writing. Publish only a completed document.
     val temp = DocumentsContract.createDocument(this, folder, "application/octet-stream",
@@ -76,6 +79,7 @@ private fun ContentResolver.restore(tree: Uri, name: String, job: Job, write: (O
     try {
         writeNew(temp, write)
         job.ensureActive()
+        publishing()
         DocumentsContract.renameDocument(this, temp, name)
             ?: throw PairProblem("This folder cannot rename completed files. Choose a local phone folder.")
         published = true
@@ -90,10 +94,85 @@ internal class Restore(private val app: CloudApp, private val scope: CoroutineSc
     var result by mutableStateOf<String?>(null)
     private var task: Job? = null
 
+    private val journal = RestoreJournal(app.noBackupFilesDir)
+    var queue by mutableStateOf<RestoreQueue?>(null)
+        private set
+    var recovering by mutableStateOf(true)
+        private set
+    var unreadable by mutableStateOf(false)
+        private set
+    var recoveryError by mutableStateOf<String?>(null)
+        private set
+
+    init {
+        scope.launch {
+            try { loadQueue() } finally { recovering = false }
+        }
+    }
+
+    private suspend fun loadQueue() {
+        try {
+            queue = withContext(Dispatchers.IO) { journal.read() }
+            unreadable = false
+            recoveryError = null
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) {
+            unreadable = true
+            recoveryError = "Cannot read the saved list. Discard it to start a new restore."
+        }
+    }
+
+    fun discardQueue(): Boolean {
+        if (recovering || app.restoring || preparing) return false
+        return try {
+            journal.discard()
+            queue = null
+            recoveryError = null
+            unreadable = false
+            dismiss()
+            true
+        } catch (_: IOException) {
+            recoveryError = "Could not clear the restore list. Check phone storage."
+            false
+        }
+    }
+
+    fun resumeQueue(only: Set<String>? = null) {
+        val previous = queue ?: return
+        if (recovering || app.restoring || preparing || unreadable) return
+        recovering = true
+        recoveryError = null
+        scope.launch {
+            try {
+                val review = withContext(Dispatchers.IO) {
+                    val client = LibraryClient(restoreServer(app.prefs))
+                    val id = previous.destination
+                    previous.verifyOwner(client.recoveryOwner, id)
+                    val listing = loadListing(client.page(id, "date", 0), true) {
+                        client.page(id, "date", it)
+                    }
+                    val check = previous.compare(listing.files)
+                    val exclusions = check.excluded + check.files.filter { only != null && it.name !in only }.map { it.name }
+                    RestoreRequest(client, check.files, null, id, exclusions, check, previous)
+                }
+                pending = review
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                recoveryError = if (e is PairProblem) e.detail else "Cannot check the originals. Check Wi-Fi and try again."
+                result = recoveryError
+            } finally { recovering = false }
+        }
+    }
+
     fun review(client: LibraryClient, files: List<Entry>, destination: String) {
         if (files.isEmpty() || progress != null) return
+        if (recovering || queue != null || unreadable) {
+            result = if (recovering) "Checking the saved restore. Please wait."
+                else "An unfinished transfer is saved. Review or discard it on Home before starting another."
+            return
+        }
         val source = app.rules.items.filter { it.destination == destination }.map { it.tree }.distinct().singleOrNull()
-        pending = RestoreRequest(client, files, source?.let(Uri::parse))
+        pending = RestoreRequest(client, files, source?.let(Uri::parse), destination)
     }
 
     var target by mutableStateOf<RestoreTarget?>(null)
@@ -118,7 +197,7 @@ internal class Restore(private val app: CloudApp, private val scope: CoroutineSc
     fun retryRemaining() {
         val next = retry ?: return
         dismiss()
-        pending = next
+        if (queue != null) resumeQueue(next.files.mapTo(hashSetOf()) { it.name }) else pending = next
     }
 
     fun backToSelection() { target = null; warning = null }
@@ -196,6 +275,11 @@ internal class Restore(private val app: CloudApp, private val scope: CoroutineSc
                         warning = "The destination changed. Review the updated selection."
                         return@withContext
                     }
+                    val marks = try {
+                        journal.begin(request.client.recoveryOwner, request.destination, checked.label, plan, request.prior)
+                    } catch (e: IOException) {
+                        throw PairProblem("Cannot save restore progress. Check free storage on the phone.")
+                    }
                     val started = android.os.SystemClock.elapsedRealtime()
                     batch.run(job) { file, index, done ->
                         progress = Progress(file.name, index, count, done, total)
@@ -210,9 +294,11 @@ internal class Restore(private val app: CloudApp, private val scope: CoroutineSc
                                 progress = Progress(file.name, index, count, done + n, total, restoreRate(done + n, total, elapsed))
                             }
                         }
-                        if (tree != null) resolver.restore(tree, file.name, job, copy)
-                        else if (Build.VERSION.SDK_INT >= 29) resolver.download(file.name, job, copy)
+                        val publishing = { marks.beforePublish(file.name) }
+                        if (tree != null) resolver.restore(tree, file.name, job, publishing, copy)
+                        else if (Build.VERSION.SDK_INT >= 29) resolver.download(file.name, job, publishing, copy)
                         else throw IOException("Choose a phone folder.")
+                        marks.saved(file.name)
                     }
                 }
                 batch.firstProblem?.let { outcome = it }
@@ -227,14 +313,19 @@ internal class Restore(private val app: CloudApp, private val scope: CoroutineSc
             } finally {
                 try {
                     if (!recheck) {
+                        withContext(NonCancellable) { loadQueue() }
                         val left = batch.retry
                         val text = "$action • $outcome\n${batch.saved} saved • ${plan.skips.size} skipped • ${batch.failed} failed • ${left.size - batch.failed} remaining\n${checked.label}" +
                             if (retries > 0) "\n$retries automatic retries" else ""
                         val history = TransferHistory(action)
                         history.restoreResults(batch.details())
                         app.manual.recordRun(history, text, showOnHome = false)
-                        retry = if (left.isEmpty()) null else request.copy(files = left, excluded = emptySet(), suggested = tree ?: request.suggested)
-                        result = text
+                        retry = if (left.isEmpty() || unreadable) null else request.copy(files = left, excluded = emptySet(), suggested = tree ?: request.suggested)
+                        result = text + when {
+                            unreadable -> "\nCould not read recovery information. Check Home."
+                            queue != null -> "\nUnfinished files are available on Home."
+                            else -> ""
+                        }
                     }
                 } finally {
                     progress = null

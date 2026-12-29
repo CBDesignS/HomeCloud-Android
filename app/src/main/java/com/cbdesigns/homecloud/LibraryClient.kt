@@ -18,6 +18,7 @@ internal data class Page(val files: List<Entry>, val total: Int, val bytes: Long
 private fun encoded(s: String) = URLEncoder.encode(s, "UTF-8")
 
 internal class LibraryClient(private val server: JSONObject) {
+    val recoveryOwner: String get() = server.getString("sha256") + "/" + server.getString("device_id")
     private val workers = Semaphore(3)
     private val cache = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
