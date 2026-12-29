@@ -14,7 +14,7 @@ import java.net.URLEncoder
 
 internal data class Entry(val name: String, val kind: String, val size: Long, val modified: Long,
     val version: String, val query: String)
-internal data class Page(val files: List<Entry>, val total: Int, val bytes: Long)
+internal data class Page(val files: List<Entry>, val total: Int, val bytes: Long, val volume: Volume? = null)
 private fun encoded(s: String) = URLEncoder.encode(s, "UTF-8")
 
 internal class LibraryClient(private val server: JSONObject) {
@@ -23,19 +23,7 @@ internal class LibraryClient(private val server: JSONObject) {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
     }
 
-    fun page(id: String, order: String, offset: Int): Page {
-        val base = "destination_id=" + encoded(id)
-        val data = request(server, "files?$base&sort=$order&offset=$offset")
-        val rows = data.getJSONArray("files")
-        val files = List(rows.length()) {
-            val row = rows.getJSONObject(it)
-            val name = row.getString("name")
-            val version = row.getString("version")
-            Entry(name, row.getString("kind"), row.getLong("size"), row.getLong("modified_ms"), version,
-                "$base&name=${encoded(name)}&version=${encoded(version)}")
-        }
-        return Page(files, data.getInt("total"), data.getLong("bytes"))
-    }
+    fun page(id: String, order: String, offset: Int) = readPage(server, id, order, offset)
 
     fun video(file: Entry): MediaDataSource = object : MediaDataSource() {
         private var start = -1L
@@ -136,4 +124,19 @@ internal class LibraryClient(private val server: JSONObject) {
         if (bitmap != null && !large) cache.put(file.query, bitmap)
         bitmap
     }
+}
+
+internal fun readPage(server: JSONObject, id: String, order: String, offset: Int): Page {
+    val base = "destination_id=" + encoded(id)
+    val data = request(server, "files?$base&sort=$order&offset=$offset")
+    val rows = data.getJSONArray("files")
+    val files = List(rows.length()) {
+        val row = rows.getJSONObject(it)
+        val name = row.getString("name")
+        val version = row.getString("version")
+        Entry(name, row.getString("kind"), row.getLong("size"), row.getLong("modified_ms"), version,
+            "$base&name=${encoded(name)}&version=${encoded(version)}")
+    }
+    return Page(files, data.getInt("total"), data.getLong("bytes"),
+        volumeOrNull(data.optLong("capacity_bytes", -1), data.optLong("available_bytes", -1)))
 }

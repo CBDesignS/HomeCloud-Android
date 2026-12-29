@@ -13,6 +13,9 @@ import java.io.IOException
 import java.io.FileNotFoundException
 import javax.net.ssl.SSLException
 
+internal fun ordinaryWorkBudget(elapsedMs: Long) =
+    (8 * 60_000L - elapsedMs.coerceAtLeast(0L)).coerceAtLeast(0L)
+
 private const val CHANNEL = "backup"
 private const val PROGRESS = 701
 private const val OUTCOME = 702
@@ -60,11 +63,11 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         if (network == null) {
             // Android can withdraw background network access between the
             // constraint callback and this worker. Keep the change pending.
-            if (mediaWork && runAttemptCount < 2) {
-                schedule.report("Waiting for Wi-Fi access • Retry queued")
+            if ((mediaWork || arrival) && runAttemptCount < 2) {
+                schedule.report("Waiting for Wi-Fi access • Retry queued", "retry")
                 return@withContext Result.retry()
             }
-            schedule.report("Waiting for Wi-Fi")
+            schedule.report("Waiting for Wi-Fi", "wifi")
             return@withContext Result.success()
         }
         if (pending == 0L && schedule.shouldSkip(network, arrival, inputData.getBoolean("explicitRetry", false)))
@@ -73,9 +76,18 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val battery = app.getSystemService(BatteryManager::class.java)
         val percent = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
         if (options.threshold > 0 && percent < options.threshold || options.charging && !battery.isCharging) {
-            schedule.report(if (options.charging && !battery.isCharging) "Waiting for charging" else "Waiting for battery ≥ ${options.threshold}%")
+            schedule.report(if (options.charging && !battery.isCharging) "Waiting for charging" else "Waiting for battery ≥ ${options.threshold}%", "power")
             return@withContext Result.success()
         }
+        val trigger = when {
+            mediaWork -> "Media change"
+            arrival -> "Wi-Fi"
+            inputData.getBoolean("explicitRetry", false) -> "Retry"
+            else -> "Scheduled"
+        }
+        val metrics = app.prefs
+        metrics.edit().putLong("checksStarted", metrics.getLong("checksStarted", 0L) + 1)
+            .putString("lastTrigger", trigger).apply()
         manual.running = true
         manual.automatic = true
         manual.fraction = 0f
@@ -83,6 +95,7 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val start = SystemClock.elapsedRealtime()
         var sent = 0L
         var foreground = false
+        var bounded = false
         // Keep short transfers in ordinary WorkManager jobs. Android may
         // refuse foreground service starts while the app is in the background.
         var remainingFiles = 64
@@ -120,34 +133,43 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                                 if (remainingBytes < 0) break
                                 remainingBytes -= file.size
                             }
-                            if (!foreground && (remainingFiles < 0 || remainingBytes < 0)) {
+                            if (!foreground && !bounded && (remainingFiles < 0 || remainingBytes < 0)) {
                                 val notification = notice("Preparing files…", active = true)
                                 val info = if (Build.VERSION.SDK_INT >= 29)
                                     ForegroundInfo(PROGRESS, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
                                     else ForegroundInfo(PROGRESS, notification)
                                 try {
                                     setForeground(info)
+                                    foreground = true
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: IllegalStateException) {
-                                    throw PairProblem("Android blocked background transfer. Open HomeCloud and run this rule manually.")
+                                    // The work is already scheduled with Wi-Fi and charging
+                                    // constraints. Keep it in that job when promotion is denied.
+                                    bounded = true
+                                    notify(PROGRESS, "Backing up within Android’s background time limit…")
                                 }
-                                foreground = true
                             }
                             var updated = 0L
                             val before = sent
-                            val result = withContext(io) {
-                                transfer({ app.openBackupSource(it) }, server, listOf(plan), job, retry) { title, done, bytes, _ ->
+                            suspend fun sendPlan() = withContext(io) {
+                                val transferJob = currentCoroutineContext().job
+                                transfer({ app.openBackupSource(it) }, server, listOf(plan), transferJob, retry) { title, done, bytes, _ ->
                                     sent = before + bytes
                                     manual.message = "Automatic • ${rule.name}\n$title\n$done of ${plan.files.size} checked"
                                     manual.fraction = done.toFloat() / plan.files.size
                                     val now = SystemClock.elapsedRealtime()
-                                    if (foreground && now - updated > 1500) {
+                                    if ((foreground || bounded) && now - updated > 1500) {
                                         notify(PROGRESS, "$done of ${plan.files.size} files checked")
                                         updated = now
                                     }
                                 }
                             }
+                            val result = if (bounded) {
+                                withTimeoutOrNull(ordinaryWorkBudget(SystemClock.elapsedRealtime() - start)) {
+                                    sendPlan()
+                                } ?: throw PairProblem("Background time limit reached. Confirmed batches are saved. Run this rule manually to finish.")
+                            } else sendPlan()
                             uploaded += result.uploaded
                             skipped += result.skipped
                             conflicts += result.conflicts
@@ -175,11 +197,11 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 manual.record("Automatic • $text")
                 if (options.errors) notify(OUTCOME, "Check the Activity Log for incomplete rules.", true)
             } else if (uploaded + skipped > 0) {
-                schedule.report(summary)
+                schedule.report(summary, if (conflicts > 0) "conflict" else "ok")
                 manual.record(if (mediaWork) "Media change • $summary" else "Automatic • $summary", true)
                 if (options.successes) notify(OUTCOME, summary)
             } else {
-                schedule.report("Up to date • No new files found" + if (retries > 0) " • $retries retries" else "")
+                schedule.report("Up to date • No new files found" + if (retries > 0) " • $retries retries" else "", "ok")
                 if (retries > 0) manual.record("Automatic • Connection recovered after $retries retries", showOnHome = false)
                 manual.message = ""
             }
@@ -191,6 +213,7 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             manual.record("Automatic backup stopped. Confirmed batches are saved.")
             Result.success()
         } catch (e: Exception) {
+            if (!mediaWork) schedule.checked(network, false)
             val waiting = !reached && temporary(e) && e !is TemporaryResponse
             val retryLater = temporary(e) && runAttemptCount < 2
             val text = when {
@@ -201,13 +224,17 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 e is IOException -> "Connection interrupted. Confirmed batches are saved."
                 else -> "Check pairing and folder access, then retry."
             }
-            schedule.report(if (retryLater) "$text • Retry queued" else text)
+            schedule.report(if (retryLater) "$text • Retry queued" else text,
+                when { waiting -> "nas"; retryLater -> "retry"; else -> "attention" })
             if (!waiting) {
                 manual.record("Automatic backup incomplete • $text")
                 if (options.errors && !retryLater) notify(OUTCOME, text, true)
             } else manual.message = ""
             if (retryLater) Result.retry() else Result.success()
         } finally {
+            metrics.edit().putLong("lastCheckMs", SystemClock.elapsedRealtime() - start)
+                .putLong("lastSent", sent).apply()
+            if (bounded) alerts.cancel(PROGRESS)
             schedule.current = null
             manual.automatic = false
             manual.running = false

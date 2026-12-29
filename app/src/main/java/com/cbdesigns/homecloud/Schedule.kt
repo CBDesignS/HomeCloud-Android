@@ -57,6 +57,10 @@ class Schedule(private val app: CloudApp, private val prefs: SharedPreferences) 
         private set
     var status by mutableStateOf(prefs.getString("autoStatus", "").orEmpty())
         private set
+    internal var outcome by mutableStateOf(prefs.getString("autoOutcome", "").orEmpty())
+        private set
+    internal var lastCheck by mutableStateOf(prefs.getString("autoChecked", "").orEmpty())
+        private set
     var callbackError by mutableStateOf(false)
         private set
     internal val media by lazy { MediaMonitor(app, prefs) }
@@ -77,7 +81,8 @@ class Schedule(private val app: CloudApp, private val prefs: SharedPreferences) 
     }
     fun checked(network: Network, succeeded: Boolean) {
         lastSuccessMs = if (succeeded) android.os.SystemClock.elapsedRealtime() else -1L
-        prefs.edit().putLong("lastWifi", network.networkHandle).apply()
+        if (succeeded) prefs.edit().putLong("lastWifi", network.networkHandle).apply()
+        else prefs.edit().remove("lastWifi").apply()
     }
     fun restoreIfNeeded() {
         media.restore()
@@ -92,7 +97,13 @@ class Schedule(private val app: CloudApp, private val prefs: SharedPreferences) 
         .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
     val active get() = prefs.contains("server") && automaticRules(options, app.rules.items).isNotEmpty()
 
-    fun report(text: String) {
+    fun report(text: String, result: String = "attention") {
+        outcome = result
+        if (result == "ok" || result == "conflict") {
+            lastCheck = LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMM HH:mm"))
+            prefs.edit().putString("autoChecked", lastCheck).apply()
+        }
+        prefs.edit().putString("autoOutcome", result).apply()
         status = LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMM HH:mm")) + " • " + text
         prefs.edit().putString("autoStatus", status).apply()
     }
@@ -109,6 +120,8 @@ class Schedule(private val app: CloudApp, private val prefs: SharedPreferences) 
     fun reset() {
         media.observe(false)
         options = Options()
+        lastCheck = ""
+        prefs.edit().remove("autoChecked").apply()
         status = ""
         configure()
         app.getSystemService(NotificationManager::class.java).cancelAll()
@@ -131,6 +144,9 @@ class Schedule(private val app: CloudApp, private val prefs: SharedPreferences) 
     }
 
     fun configure() {
+        status = ""
+        outcome = ""
+        prefs.edit().remove("autoStatus").remove("autoOutcome").apply()
         media.reconfigure()
         manager.cancelUniqueWork(JOIN)
         manager.cancelUniqueWork(RETRY)
@@ -179,7 +195,7 @@ class Schedule(private val app: CloudApp, private val prefs: SharedPreferences) 
         if (!active || !retry && !options.arrival) return
         val work = OneTimeWorkRequestBuilder<AutoWorker>().setConstraints(constraints())
             .setInputData(workDataOf("arrival" to !retry, "explicitRetry" to retry))
-            .setInitialDelay(if (retry) 0L else 12L, TimeUnit.SECONDS)
+            .setInitialDelay(if (retry || media.pending != 0L) 0L else 12L, TimeUnit.SECONDS)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 2, TimeUnit.MINUTES).build()
         manager.enqueueUniqueWork(if (retry) RETRY else JOIN, ExistingWorkPolicy.KEEP, work)
     }
