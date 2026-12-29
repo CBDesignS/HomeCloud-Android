@@ -71,6 +71,7 @@ internal fun ActivityPanel(manual: Manual, expanded: Boolean) {
 
 @Composable
 private fun ActivityDetails(manual: Manual, entry: ActivityRecord, initialRule: String?, close: () -> Unit) {
+    val restoring = entry.trigger == "Download" || entry.trigger == "Restore"
     var rows by remember(entry) { mutableStateOf<List<FileResult>?>(null) }
     var unavailable by remember(entry) { mutableStateOf(entry.detailLost) }
     var search by remember { mutableStateOf("") }
@@ -101,7 +102,9 @@ private fun ActivityDetails(manual: Manual, entry: ActivityRecord, initialRule: 
                         label = { Text("Search filenames") },
                         trailingIcon = { if (search.isNotEmpty()) TextButton({ search = "" }) { Text("Clear") } })
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("All files", "Uploaded", "Identical", "Conflicts", "Unconfirmed").forEach { kind ->
+                        val filters = if (restoring) listOf("All files", "Saved", "Skipped", "Failed", "Remaining")
+                            else listOf("All files", "Uploaded", "Identical", "Conflicts", "Unconfirmed")
+                        filters.forEach { kind ->
                             FilterChip(filter == kind, { filter = kind }, { Text(kind) })
                         }
                     }
@@ -130,7 +133,8 @@ private fun ActivityDetails(manual: Manual, entry: ActivityRecord, initialRule: 
                                 rows.isNullOrEmpty() -> Note("No individual file results were recorded.")
                                 else -> {
                                     if (entry.totals.any { it.conflicts > 0 }) Note("Conflicts are included in uploaded or identical counts.")
-                                    Note("${results?.size} matching files • Times are phone file modification times.")
+                                    if (restoring) Note("${results?.size} matching files • Original NAS names and modification times. Skipped names already exist.")
+                                    else Note("${results?.size} matching files • Times are phone file modification times.")
                                 }
                             }
                         }
@@ -146,7 +150,7 @@ private fun ActivityDetails(manual: Manual, entry: ActivityRecord, initialRule: 
                                 if (!visual) Note("$size · $date")
                                 if (entry.totals.size > 1) Note(labels[file.ruleId].orEmpty())
                                 Text(file.outcome + if (file.conflict) " • Separate conflict copy" else "",
-                                    color = if (file.outcome == "Unconfirmed") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                                    color = if (file.outcome in listOf("Unconfirmed", "Failed")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                             }
                         }
                     }

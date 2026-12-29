@@ -57,50 +57,8 @@ internal class LibraryClient(private val server: JSONObject) {
     }
 
     fun original(file: Entry, output: java.io.OutputStream, job: kotlinx.coroutines.Job,
-        onRetry: (Int) -> Unit = {}, progress: (Long) -> Unit) {
-        require(file.size >= 0)
-        val buffer = ByteArray(minOf(file.size, 4L * 1024 * 1024).toInt())
-        var start = 0L
-        do {
-            job.ensureActive()
-            val end = start + minOf(file.size - start, 4L * 1024 * 1024) - 1
-            val length = (end - start + 1).toInt()
-            retryIo(job, onRetry) {
-                connected(server, "files/original?${file.query}") { http ->
-                    if (file.size > 0) http.setRequestProperty("Range", "bytes=$start-$end")
-                    http.setRequestProperty("Accept-Encoding", "identity")
-                    http.readTimeout = 30000
-                    checkTemporary(http.responseCode)
-                    when (http.responseCode) {
-                        401, 403 -> throw PairProblem("Access denied. Refresh the server destinations.")
-                        404 -> throw PairProblem("Original unavailable. Refresh the folder or check the NAS version.")
-                        409 -> throw PairProblem("This file changed. Refresh the folder before trying again.")
-                        200 -> if (file.size != 0L) throw IOException("Expected partial content")
-                        206 -> if (file.size == 0L || http.getHeaderField("Content-Range") != "bytes $start-$end/${file.size}")
-                            throw IOException("Unexpected range")
-                        else -> throw PairProblem("NAS returned HTTP ${http.responseCode}. Try again.")
-                    }
-                    if (http.contentLengthLong != end - start + 1) throw IOException("Unexpected length")
-                    http.inputStream.use { input ->
-                        var received = 0
-                        while (received < length) {
-                            job.ensureActive()
-                            val n = input.read(buffer, received, minOf(128 * 1024, length - received))
-                            if (n < 1) throw java.io.EOFException("Incomplete download")
-                            received += n
-                        }
-                        if (input.read() != -1) throw IOException("Unexpected trailing data")
-                    }
-                }
-            }
-            // A failed range can be replayed without writing partial or duplicate bytes.
-            job.ensureActive()
-            output.write(buffer, 0, length)
-            start += length
-            progress(start)
-        } while (start < file.size)
-        job.ensureActive()
-    }
+        onRetry: (Int) -> Unit = {}, progress: (Long) -> Unit) =
+        downloadOriginal(server, file, output, job, onRetry, progress)
 
     suspend fun image(file: Entry, large: Boolean): Bitmap? = workers.withPermit {
         if (!large) cache.get(file.query)?.let { return@withPermit it }
@@ -139,4 +97,50 @@ internal fun readPage(server: JSONObject, id: String, order: String, offset: Int
     }
     return Page(files, data.getInt("total"), data.getLong("bytes"),
         volumeOrNull(data.optLong("capacity_bytes", -1), data.optLong("available_bytes", -1)))
+}
+
+internal fun downloadOriginal(server: JSONObject, file: Entry, output: java.io.OutputStream, job: kotlinx.coroutines.Job,
+    onRetry: (Int) -> Unit = {}, progress: (Long) -> Unit) {
+    require(file.size >= 0)
+    val buffer = ByteArray(minOf(file.size, 4L * 1024 * 1024).toInt())
+    var start = 0L
+    do {
+        job.ensureActive()
+        val end = start + minOf(file.size - start, 4L * 1024 * 1024) - 1
+        val length = (end - start + 1).toInt()
+        retryIo(job, onRetry) {
+            connected(server, "files/original?${file.query}") { http ->
+                if (file.size > 0) http.setRequestProperty("Range", "bytes=$start-$end")
+                http.setRequestProperty("Accept-Encoding", "identity")
+                http.readTimeout = 30000
+                checkTemporary(http.responseCode)
+                when (http.responseCode) {
+                    401, 403 -> throw PairProblem("Access denied. Refresh the server destinations.")
+                    404 -> throw SourceUnavailable("Original unavailable. Refresh the folder or check the NAS version.")
+                    409 -> throw SourceUnavailable("This file changed. Refresh the folder before trying again.")
+                    200 -> if (file.size != 0L) throw IOException("Expected partial content")
+                    206 -> if (file.size == 0L || http.getHeaderField("Content-Range") != "bytes $start-$end/${file.size}")
+                        throw IOException("Unexpected range")
+                    else -> throw PairProblem("NAS returned HTTP ${http.responseCode}. Try again.")
+                }
+                if (http.contentLengthLong != end - start + 1) throw IOException("Unexpected length")
+                http.inputStream.use { input ->
+                    var received = 0
+                    while (received < length) {
+                        job.ensureActive()
+                        val n = input.read(buffer, received, minOf(128 * 1024, length - received))
+                        if (n < 1) throw java.io.EOFException("Incomplete download")
+                        received += n
+                    }
+                    if (input.read() != -1) throw IOException("Unexpected trailing data")
+                }
+            }
+        }
+        // A failed range can be replayed without writing partial or duplicate bytes.
+        job.ensureActive()
+        output.write(buffer, 0, length)
+        start += length
+        progress(start)
+    } while (start < file.size)
+    job.ensureActive()
 }

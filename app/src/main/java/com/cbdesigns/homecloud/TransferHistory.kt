@@ -81,6 +81,10 @@ internal class TransferHistory(val trigger: String) {
         finishRule()
     }
 
+    fun restoreResults(results: List<FileResult>) {
+        rows.addAll(results)
+    }
+
     fun snapshot(directory: File): ActivityRecord {
         val key = if (rows.isEmpty()) "" else runCatching { writeDetails(directory, rows) }.getOrDefault("")
         return ActivityRecord("", System.currentTimeMillis(), trigger, rules.values.toList(), key,

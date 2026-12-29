@@ -2,7 +2,7 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**HomeCloud v0.2.7 · Public Beta · Android 8 or later · Build 31**
+**HomeCloud v0.2.8 · Public Beta · Android 8 or later · Build 32**
 
 [What changed and known limits](RELEASE_NOTES.md) · [Report a security concern](SECURITY.md) · [Third-party notices](app/src/main/assets/THIRD_PARTY_NOTICES.txt)
 
@@ -94,12 +94,16 @@ With HomeCloud Docker v0.2.6 or later, the bar shows the share of the destinatio
 
 Home lists the destinations returned by the server. Use **Refresh destinations** after changing permissions. The app encrypts the saved connection with an Android Keystore key. **Forget server** clears the local credential, rules and their folder grants. Revoke the device on the NAS separately. Demo mode uses fictional data.
 
-Open a file and tap **Save or restore**, or tap **Select** in a destination and choose several files. **Select loaded** includes only the pages already loaded. Use **Load more** to include further pages.
+### Selective restore and multiple downloads
 
-- **Save a copy** writes original bytes to **Downloads/HomeCloud** on Android 10 and later. Android can add a number to repeated downloads.
-- **Restore to phone** opens the system folder picker. When one backup source matches the destination, the app suggests that folder. Choose a writable local folder that supports renaming. Existing filenames are skipped, even when contents differ. Embedded metadata is preserved. Android can assign a new modification time, so a restored file can be checked again on the next backup.
+Open one file and tap **Save or restore**. For several files, tap **Select** in a destination and choose individual files or **Select all**. With a search or filter applied, **Select all matching** includes matching entries beyond the first page. Large folders can take a while to list. Tap **Review files** to remove items from this transfer and see the selected size.
 
-Keep HomeCloud open. **Stop** leaves completed copies in place. Check the transfer summary or Activity. The NAS originals and backup checkpoints stay unchanged. A restore requires the matching Docker update. Files are never restored automatically.
+- **Save in Downloads/HomeCloud** creates new copies on Android 10 or later. Android can number additional copies.
+- **Restore to phone folder** opens the system folder picker and suggests a matching backup folder where possible. Choose a writable local folder that supports renaming. Existing names and repeated names are skipped without comparing contents. Restoring into a backup folder may cause another backup check.
+
+Check the destination, skipped names and space required before confirming. HomeCloud checks free space for Downloads and folders on primary phone storage. Other document providers may not report available space. The estimate excludes skipped files and cannot guarantee a provider will accept a write.
+
+Keep HomeCloud open. Progress shows bytes saved, percentage and estimated speed and time left when available. **Stop** keeps completed files. Choose **Retry unfinished** in the summary to review only failed or unstarted files. The retry applies to this session. Each unfinished file starts again. If a NAS file changed, refresh the browser and select the current version instead. Activity records the original NAS names and per-file results. NAS originals stay unchanged.
 
 Open **Backup rules → Add backup rule** to select a folder with Android’s picker. The app persists read access for saved rules and releases it when the last rule using a folder is deleted. Choose **Save & run this rule** in the editor or **Run this rule** on a saved rule to review that rule alone. Cancelling the review keeps the saved settings.
 
@@ -277,7 +281,8 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 | 0.2.5 | Dashboard status, automatic check diagnostics, Wi-Fi recovery and large transfer fallback |
 | 0.2.6 | Storage visibility, search, filtering, media navigation and Activity controls |
 | 0.2.7 | Searchable transfer details, per-rule Activity filters and totals for retained backup records |
-| 0.2.8 (planned) | Improve selective restore and multi-file downloads with a selection review, clearer progress and retrying failed files |
+| 0.2.8 | Selective restore, multi-page selection, storage checks, progress, retry and per-file download history |
+| 0.2.9 (proposed) | Recover unfinished restores after an app restart. Review remaining files, recheck destination space and flag changed originals before retrying. |
 
 Remote access and advanced media management are future features.
 
