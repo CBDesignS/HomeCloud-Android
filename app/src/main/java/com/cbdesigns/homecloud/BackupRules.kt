@@ -81,10 +81,10 @@ fun BackupRules(state: Pairing) {
                     Switch(rule.automatic, { store.save(rule.copy(automatic = it)) }, enabled = rule.automatic || issue == null)
                 }
                 OutlinedButton({ state.backup(rule) }, Modifier.fillMaxWidth(), enabled = issue == null) {
-                    Text("Back up this rule")
+                    Text("Run this rule")
                 }
                 OutlinedButton({ state.health.show(rule) }, Modifier.fillMaxWidth(), enabled = issue == null) {
-                    Text("Verify existing backup")
+                    Text("Verify files")
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton({ editing = rule.id }, enabled = choices.isNotEmpty()) { Text("Edit") }

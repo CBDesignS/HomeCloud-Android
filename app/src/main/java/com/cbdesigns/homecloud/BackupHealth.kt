@@ -146,7 +146,7 @@ internal fun HealthDialog(health: BackupHealth) {
     }
     val fixes = remember(health.issues) { health.issues.count { it.repairable } }
     AlertDialog(onDismissRequest = { if (!health.running) health.show(null) },
-        title = { Text("Backup health") },
+        title = { Text("Verify files") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("${rule.name} → ${rule.label}", style = MaterialTheme.typography.titleMedium)
