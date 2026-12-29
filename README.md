@@ -2,7 +2,7 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**HomeCloud v0.2.4 · Public Beta · Android 8 or later · Build 27**
+**HomeCloud v0.2.6 · Public Beta · Android 8 or later · Build 30**
 
 [What changed and known limits](RELEASE_NOTES.md) · [Report a security concern](SECURITY.md) · [Third-party notices](app/src/main/assets/THIRD_PARTY_NOTICES.txt)
 
@@ -76,7 +76,11 @@ On the same Wi-Fi as your NAS, choose **Scan QR Code**, allow camera access and 
 
 Before adding a photo or video rule on Android 10 or newer, open **Backup rules → Allow original media**. If Android revokes access, grant it again and retry the affected backup. [See how HomeCloud handles GPS tags](#preserve-original-media).
 
-Tap a destination on Home to see files directly inside it. Switch between **Grid** and **List**, sort by date or name, pull down to refresh and use **Load more** after 100 files. Tap a photo for a full-screen preview or a supported video for playback. Other files show their details. The browser cannot delete, rename or move files. It requires the matching Docker development update. Existing pairs retain access to their allowed destinations, including files from other devices in shared folders.
+Tap a destination on Home to see the count and combined size of files directly inside it. Subfolders are excluded. Browse in **Grid** or **List**, pull down to refresh or **Load more** after 100 files. **Previous** and **Next** move between loaded photos and videos in the current order. Other files show details. Browsing is read-only.
+
+Open **Search & sort** to match part of a filename, filter by type or order by date, name or size. Applying a search, filter or alternative order reads directory metadata across all pages. The browser reuses these entries until you refresh or close the folder. Thumbnails load as you browse. **Reset** restores the newest-first view. **Possible copies** groups HomeCloud conflict names with their originals and highlights similar numbered names of equal size. This is a review aid. Files can have different contents or metadata. Nothing is automatically deleted.
+
+With HomeCloud Docker v0.2.6 or later, the bar shows the share of the destination volume unavailable to the app. Free space is for that whole volume. Multiple folders can share the same space. Older servers still support browsing without the capacity bar.
 
 Home lists the destinations returned by the server. Use **Refresh destinations** after changing permissions. The app encrypts the saved connection with an Android Keystore key. **Forget server** clears the local credential, rules and their folder grants. Revoke the device on the NAS separately. Demo mode uses fictional data.
 
@@ -208,7 +212,7 @@ Choose a light, dark or system theme in Settings.
 | --- | --- |
 | **Home** | View server connection, last successful backup, scheduling status and destinations. Choose **Backup Now** to review eligible files. |
 | **Backup rules** | View, add and edit rules. See which phone folders feed each destination and enable automatic backup per rule. |
-| **Activity** | Review the last 40 local entries, including backup results, restores and transfer tests. |
+| **Activity** | Shows the newest five local entries. **Show all** expands up to 40. **Clear older** keeps five and **Clear all** removes the local log after confirmation. Neither changes backups, rules or the last successful backup time. |
 | **Settings** | Run diagnostics, adjust scheduling and notifications, choose a theme and view app information. |
 
 Home, Backup rules and Activity form the main navigation. Open Settings from the sliders at the top of any main tab.
@@ -225,7 +229,11 @@ Turn on **Automatic backup** for the rules you want in **Backup rules**. Open **
 
 **Back up on photo and video changes** is off by default. Enable automatic backups, **When Wi-Fi connects** and at least one automatic rule filtered to **Photos**, **Videos** or **Photos and videos**. Then turn on the switch in Settings. Android groups gallery changes, including edits and deletions, so a check may start after a delay. Only those three rule types run on this trigger. Audio and All accessible files keep their normal schedule.
 
-If away from home, a pending change can be picked up when Wi-Fi reconnects or by a scheduled check. Short automatic checks use regular background work. Above 64 files or 128 MiB per run, HomeCloud requests a foreground transfer. If Android blocks it, open HomeCloud and run the rule manually. The paired NAS, power limits and normal modification-time checkpoints still apply. An edit that preserves an old timestamp may need full verification. Deleting a local file never deletes a NAS copy.
+If away from home, a pending change can be picked up when Wi-Fi reconnects or by a scheduled check. Short automatic checks use regular background work. Above 64 files or 128 MiB per run, HomeCloud requests a foreground transfer. If Android denies the foreground service, the regular worker can continue with an eight-minute budget shared across the run. If time runs out, confirmed batches are saved. Open HomeCloud and run the rule manually to finish. The paired NAS, power limits and normal modification-time checkpoints still apply. An edit that preserves an old timestamp may need full verification. Deleting a local file never deletes a NAS copy.
+
+The dashboard shows Wi-Fi and power waits, pending media changes and the last successful automatic check. A pending change is a signal from Android, not a count of files. Android can group events or signal a deletion. “Up to date at last check” reports an earlier result. It does not verify the current contents of every file.
+
+Diagnostics includes automatic checks started, the last trigger, elapsed time and bytes sent. These counters help compare runs and do not measure battery drain directly.
 
 The default schedule checks on Wi-Fi connection and hourly, with a 20% minimum battery level and charging optional. Joining any Wi-Fi can trigger a check. Only the paired HTTPS certificate is accepted. Automatic requests use the active Wi-Fi network directly, without reading its name or falling back to mobile data. A VPN acting as the default network can prevent automatic backups.
 
@@ -256,7 +264,9 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 | 0.2.1 | Reduce duplicate checks, share NAS lookups and show transfer statistics and the next scheduled window |
 | 0.2.2 | Optional Wi-Fi server discovery and photo/video change backups |
 | 0.2.4 | Clearer labels for running a rule and verifying files |
-| 0.2.5 (planned) | Measure battery use and reliability across multiple days, Wi-Fi changes, restarts and large transfers |
+| 0.2.5 | Dashboard status, automatic check diagnostics, Wi-Fi recovery and large transfer fallback |
+| 0.2.6 | Storage visibility, search, filtering, media navigation and Activity controls |
+| 0.2.7 (planned) | Per-rule backup history, clearer results and diagnostics for delayed or failed jobs |
 
 Remote access and advanced media management are future features.
 

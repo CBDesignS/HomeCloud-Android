@@ -99,6 +99,19 @@ internal class Diagnostics(private val app: CloudApp, private val scope: Corouti
                 }, active && next == null)
                 if (active && schedule.options.arrival) add("Wi-Fi arrival",
                     if (schedule.callbackError) "Periodic check only" else "Enabled", schedule.callbackError)
+                if (active) {
+                    val metrics = app.prefs
+                    add("Automatic checks", "${metrics.getLong("checksStarted", 0)} started since v0.2.5")
+                    metrics.getString("lastTrigger", null)?.let { trigger ->
+                        add("Last automatic run", "$trigger • ${metrics.getLong("lastCheckMs", 0)} ms • ${metrics.getLong("lastSent", 0)} bytes sent")
+                    }
+                    add("Media changes", when {
+                        !schedule.media.enabled -> "Off"
+                        schedule.media.unavailable -> "Watcher unavailable"
+                        schedule.media.pending != 0L -> "Check pending"
+                        else -> "Watching"
+                    }, schedule.media.unavailable)
+                }
                 val unreadable = withContext(Dispatchers.IO) { rules.filterNot { canList(it) } }
                 add("Phone folders", "${rules.size - unreadable.size} of ${rules.size} rules readable", unreadable.isNotEmpty())
                 if (!app.prefs.contains("server")) {

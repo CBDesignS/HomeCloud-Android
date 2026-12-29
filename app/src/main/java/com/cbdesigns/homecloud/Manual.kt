@@ -51,9 +51,14 @@ class Manual(private val app: Application, private val prefs: SharedPreferences)
         message = ""
     }
 
+    internal fun trimActivity(keep: Int) {
+        log = retainedActivity(log, keep)
+        prefs.edit().putString("activity", JSONArray(log).toString()).apply()
+    }
+
     internal fun record(text: String, success: Boolean = false, showOnHome: Boolean = true) {
         val time = LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMM yyyy • HH:mm"))
-        log = (listOf("$time\n$text") + log).take(40)
+        log = (listOf("$time\n$text") + log).take(ACTIVITY_LIMIT)
         val edit = prefs.edit().putString("activity", JSONArray(log).toString())
         if (success) {
             last = time
@@ -176,11 +181,36 @@ fun Review(manual: Manual) {
 
 @Composable
 fun ActivityList(manual: Manual) {
-    if (manual.log.isEmpty()) Panel { Item(Mark.Activity, "No activity yet", "Backup results will appear here.") }
-    if (manual.log.isNotEmpty()) Panel {
-        manual.log.forEachIndexed { index, entry ->
+    var expanded by remember { mutableStateOf(false) }
+    var keep by remember { mutableIntStateOf(-1) }
+    val entries = manual.log
+    val recent = RECENT_ACTIVITY
+    if (entries.isEmpty()) {
+        Panel { Item(Mark.Activity, "No activity yet", "Backup results will appear here.") }
+        return
+    }
+    Note("Showing ${if (expanded) entries.size else minOf(entries.size, recent)} of ${entries.size} • Up to $ACTIVITY_LIMIT entries saved on this phone")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        if (entries.size > recent) TextButton({ expanded = !expanded }) {
+            Text(if (expanded) "Show latest $recent" else "Show all")
+        }
+        TextButton({ keep = recent }, enabled = entries.size > recent) { Text("Clear older") }
+        TextButton({ keep = 0 }) { Text("Clear all") }
+    }
+    Panel {
+        (if (expanded) entries else entries.take(recent)).forEachIndexed { index, entry ->
             if (index > 0) DividerLine()
             Item(Mark.Activity, entry.substringBefore('\n'), entry.substringAfter('\n'))
         }
     }
+    if (keep >= 0) AlertDialog(
+        onDismissRequest = { keep = -1 },
+        title = { Text(if (keep == 0) "Clear all activity?" else "Keep only the latest $recent entries?") },
+        text = { Text("This permanently clears log entries on this phone. Files, rules, backup progress and the last successful backup stay in place.") },
+        confirmButton = { TextButton({
+            manual.trimActivity(keep)
+            keep = -1
+            expanded = false
+        }) { Text(if (keep == 0) "Clear all" else "Clear older") } },
+        dismissButton = { TextButton({ keep = -1 }) { Text("Cancel") } })
 }

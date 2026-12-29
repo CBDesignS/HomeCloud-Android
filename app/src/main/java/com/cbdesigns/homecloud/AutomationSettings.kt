@@ -19,6 +19,60 @@ private val thresholds = listOf(0, 10, 20, 30, 50)
 private fun Options.frequency() = if (minutes == 1440) String.format(Locale.ROOT, "Daily around %02d:%02d",
     dailyMinute / 60, dailyMinute % 60) else labels[frequencies.indexOf(minutes)]
 
+internal fun backupHeadline(running: Boolean, wifi: Boolean, pending: Boolean,
+    outcome: String, power: String?, unavailable: Boolean): String = when {
+    running -> "Checking backup folders…"
+    outcome == "attention" -> "Backup needs attention"
+    unavailable -> "Media watcher unavailable"
+    !wifi -> "Waiting for Wi-Fi"
+    power != null -> power
+    outcome == "nas" -> "Waiting for your NAS"
+    outcome == "retry" -> "Retry queued"
+    pending -> "Media changes pending"
+    outcome == "conflict" -> "Review saved conflicts"
+    outcome == "ok" -> "Up to date at last check"
+    else -> "Waiting for next check"
+}
+
+// Refresh only when the default connection or battery changes. Never poll the NAS.
+@Composable
+private fun backupConditions(schedule: Schedule): Pair<Boolean, String?> {
+    val context = LocalContext.current
+    val options = schedule.options
+    val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+    val battery = context.getSystemService(android.os.BatteryManager::class.java)
+    fun snapshot(): Pair<Boolean, String?> {
+        val level = battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val wait = when {
+            options.charging && !battery.isCharging -> "Waiting for charging"
+            options.threshold > 0 && level < options.threshold -> "Waiting for battery ≥ ${options.threshold}%"
+            else -> null
+        }
+        return (schedule.network() != null) to wait
+    }
+    var conditions by remember(options) { mutableStateOf(snapshot()) }
+    DisposableEffect(context, options) {
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onLost(network: android.net.Network) { conditions = snapshot() }
+            override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) {
+                conditions = snapshot()
+            }
+        }
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: android.content.Context, i: android.content.Intent) { conditions = snapshot() }
+        }
+        val registered = runCatching {
+            cm.registerDefaultNetworkCallback(callback, android.os.Handler(android.os.Looper.getMainLooper()))
+        }.isSuccess
+        context.registerReceiver(receiver, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+        onDispose {
+            context.unregisterReceiver(receiver)
+            if (registered) cm.unregisterNetworkCallback(callback)
+        }
+    }
+    return conditions
+}
+
 @Composable
 fun AutoStatus(state: Pairing) {
     val schedule = state.schedule
@@ -35,7 +89,14 @@ fun AutoStatus(state: Pairing) {
         if (options.charging) add("Charging only")
         if (options.threshold > 0) add("Battery ≥ ${options.threshold}%")
     }
+    val (wifi, power) = backupConditions(schedule)
+    val pending = schedule.media.pending != 0L
+    val headline = backupHeadline(state.manual.running && state.manual.automatic, wifi, pending,
+        schedule.outcome, power, schedule.media.unavailable)
     val details = buildList {
+        if (pending && headline != "Media changes pending") add("Media changes pending")
+        if (schedule.lastCheck.isNotEmpty()) add("Last successful automatic check • ${schedule.lastCheck}")
+        add(if (count == 1) "1 automatic rule" else "$count automatic rules")
         add(conditions.joinToString(" • "))
         next?.let {
             val whenText = java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault())
@@ -43,14 +104,11 @@ fun AutoStatus(state: Pairing) {
             add(if (it > System.currentTimeMillis()) "Next scheduled window • $whenText"
                 else "Scheduled check due • Waiting for Android and backup conditions")
         }
-        if (schedule.status.isNotEmpty()) add(schedule.status)
+        if (schedule.status.isNotEmpty() && schedule.outcome !in listOf("wifi", "power") &&
+            (schedule.outcome != "ok" || !pending && wifi && power == null)) add(schedule.status)
     }
     Panel {
-        Item(Mark.Cloud, when (count) {
-            0 -> "No automatic rules"
-            1 -> "1 automatic rule"
-            else -> "$count automatic rules"
-        }, if (count == 0) "Turn on Automatic backup for a rule in Backup rules."
+        Item(Mark.Cloud, if (count == 0) "No automatic rules" else headline, if (count == 0) "Turn on Automatic backup for a rule in Backup rules."
         else details.joinToString("\n"))
     }
 }

@@ -37,7 +37,12 @@ internal fun Library(dest: Destination, client: LibraryClient, restore: Restore,
     val picked = remember { mutableStateListOf<Entry>() }
     fun clearSelection() { picked.clear(); selecting = false }
     var grid by rememberSaveable { mutableStateOf(true) }
-    var order by rememberSaveable { mutableStateOf("date") }
+    var order by rememberSaveable { mutableStateOf(sorts.first()) }
+    var type by rememberSaveable { mutableStateOf(types.first()) }
+    var search by rememberSaveable { mutableStateOf("") }
+    var options by remember { mutableStateOf(false) }
+    val filtered = search.isNotEmpty() || type != types.first() || order != sorts.first()
+    var raw by remember { mutableStateOf<Page?>(null) }
     var selected by remember { mutableStateOf<Entry?>(null) }
     var result by remember { mutableStateOf<Page?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -45,9 +50,9 @@ internal fun Library(dest: Destination, client: LibraryClient, restore: Restore,
     var offset by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     val scroll = rememberLazyGridState()
-    fun reload() { clearSelection(); offset = 0; refresh++ }
+    fun reload() { clearSelection(); raw = null; result = null; offset = 0; refresh++ }
     BackHandler { if (selected != null) selected = null else if (selecting) clearSelection() else close() }
-    LaunchedEffect(order, offset, refresh) {
+    LaunchedEffect(order, type, search, offset, refresh) {
         loading = true
         error = null
         if (offset == 0) {
@@ -55,15 +60,23 @@ internal fun Library(dest: Destination, client: LibraryClient, restore: Restore,
             scroll.scrollToItem(0)
         }
         try {
-            val next = withContext(Dispatchers.IO) { client.page(dest.id, order, offset) }
-            result = if (offset == 0) next else {
-                val merged = result.orEmptyFiles() + next.files
-                if (next.total != result?.total || merged.distinctBy { it.name }.size != merged.size)
-                    throw PairProblem("Folder changed. Refresh to see the latest files.")
-                next.copy(files = merged)
+            val cached = raw
+            val (listing, visible) = withContext(Dispatchers.IO) {
+                val first = cached ?: client.page(dest.id, "date", 0)
+                val all = if (filtered || offset > 0)
+                    loadListing(first, filtered) { client.page(dest.id, "date", it) }
+                else first
+                val view = if (filtered) {
+                    val files = filterFiles(all.files, search, type, order)
+                    all.copy(files = files, total = files.size, bytes = files.sumOf { it.size })
+                } else all
+                all to view
             }
+            raw = listing
+            result = visible
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
+            raw = null
             result = null
             error = when {
                 e is PairProblem && e.detail.contains("404") -> "Browsing needs the HomeCloud Docker update. Backups still work."
@@ -74,8 +87,23 @@ internal fun Library(dest: Destination, client: LibraryClient, restore: Restore,
     }
     val open = selected
     if (open != null) {
-        Viewer(open, client, { restore.review(client, listOf(open), dest.id) }) { selected = null }
+        val media = remember(result) { result.orEmptyFiles().filter { it.kind != "file" } }
+        val position = media.indexOf(open)
+        key(open.query) {
+            Viewer(open, client, { restore.review(client, listOf(open), dest.id) }, position, media.size,
+                { selected = media[it] }) { selected = null }
+        }
         return
+    }
+    if (options) FileOptions(search, type, order, { options = false }) { term, group, sort ->
+        options = false
+        if (search != term || type != group || order != sort) {
+            search = term
+            type = group
+            order = sort
+            offset = 0
+            clearSelection()
+        }
     }
     Scaffold { padding ->
         Column(Modifier.padding(padding).fillMaxSize().padding(horizontal = 14.dp)) {
@@ -87,12 +115,25 @@ internal fun Library(dest: Destination, client: LibraryClient, restore: Restore,
             }
             if (!selecting) Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
-                    result?.let { Note("${it.total} ${if (it.total.toLong() == 1L) "file" else "files"} · " + Formatter.formatFileSize(LocalContext.current, it.bytes)) }
+                    result?.let {
+                        val size = Formatter.formatFileSize(LocalContext.current, it.bytes)
+                        val count = if (filtered) "${it.total} of ${raw?.total} files" else
+                            "${it.total} " + if (it.total == 1) "file" else "files"
+                        Note("$count · $size")
+                    }
                 }
                 TextButton({ selecting = true }, enabled = !result?.files.isNullOrEmpty()) { Text("Select") }
                 TextButton({ reload() }, enabled = !loading) { Text("Refresh") }
             }
             val data = result
+            if (!selecting) data?.volume?.let { volume ->
+                val context = LocalContext.current
+                val free = Formatter.formatFileSize(context, volume.available)
+                val capacity = Formatter.formatFileSize(context, volume.capacity)
+                Note("NAS volume · $free free of $capacity")
+                LinearProgressIndicator(progress = { 1f - volume.available.toFloat() / volume.capacity },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
+            }
             if (selecting) Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton({
                     if (picked.size == data?.files?.size) picked.clear()
@@ -104,11 +145,15 @@ internal fun Library(dest: Destination, client: LibraryClient, restore: Restore,
             } else Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)
                 .padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton({ order = if (order == "date") "name" else "date"; offset = 0 }) {
-                    Text(if (order == "date") "Date ↓" else "Name ↑")
+                TextButton({ options = true }, Modifier.weight(1f)) {
+                    Text(if (filtered) "$type · $order" else "Search & sort", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                if (filtered) TextButton({ search = ""; type = types.first(); order = sorts.first(); offset = 0 }) { Text("Reset") }
                 TextButton({ grid = !grid }) { Text(if (grid) "List" else "Grid") }
             }
+            if (!selecting && search.isNotEmpty()) Text("Matching “$search”", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (type == "Possible copies") Note("Similar names or conflict copies. Contents may differ.")
+            if (loading && filtered) Note("Reading folder details…")
             Spacer(Modifier.height(10.dp))
             PullToRefreshBox(loading && offset == 0, { if (!selecting) reload() }, Modifier.fillMaxSize()) {
                 LazyVerticalGrid(if (grid) GridCells.Adaptive(106.dp) else GridCells.Fixed(1),
@@ -117,8 +162,12 @@ internal fun Library(dest: Destination, client: LibraryClient, restore: Restore,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (error != null || data?.total == 0) item(span = { GridItemSpan(maxLineSpan) }) {
-                        Panel { Item(Mark.Folder, if (error == null) "No files yet" else "Folder unavailable",
-                            error ?: "Files saved directly in this destination will appear here.") }
+                        Panel { Item(Mark.Folder, when {
+                            error != null -> "Folder unavailable"
+                            filtered -> "No matching files"
+                            else -> "No files yet"
+                        },
+                            error ?: if (filtered) "Change the filters or tap Reset." else "Files saved directly in this destination will appear here.") }
                     }
                     items(data.orEmptyFiles(), key = { it.name }) { file ->
                         val marked = file in picked
@@ -189,7 +238,7 @@ private fun Artwork(file: Entry, client: LibraryClient, large: Boolean, modifier
 }
 
 @Composable
-private fun Viewer(file: Entry, client: LibraryClient, save: () -> Unit, close: () -> Unit) {
+private fun Viewer(file: Entry, client: LibraryClient, save: () -> Unit, position: Int, count: Int, move: (Int) -> Unit, close: () -> Unit) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().background(Color.Black)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(close, Modifier.semantics { contentDescription = "Close preview" }) { Glyph(Mark.Back, Color.White) }
@@ -198,7 +247,33 @@ private fun Viewer(file: Entry, client: LibraryClient, save: () -> Unit, close: 
         val area = Modifier.fillMaxWidth().weight(1f)
         if (file.kind == "video") Movie(file, client, area)
         else Artwork(file, client, true, area)
+        if (position >= 0 && count > 1) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically) {
+            TextButton({ move(position - 1) }, enabled = position > 0) { Text("Previous", color = if (position > 0) Color.White else Color.Gray) }
+            Text("${position + 1} / $count", color = Color.White)
+            TextButton({ move(position + 1) }, enabled = position + 1 < count) { Text("Next", color = if (position + 1 < count) Color.White else Color.Gray) }
+        }
         Text(details(file), Modifier.padding(horizontal = 18.dp, vertical = 8.dp), color = Color.White)
         Button(save, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) { Text("Save or restore") }
     }
+}
+
+@Composable
+private fun FileOptions(search: String, type: String, order: String, cancel: () -> Unit,
+    apply: (String, String, String) -> Unit) {
+    var term by remember { mutableStateOf(search) }
+    var group by remember { mutableStateOf(type) }
+    var sort by remember { mutableStateOf(order) }
+    AlertDialog(onDismissRequest = cancel, title = { Text("Search & sort") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(term, { term = it }, label = { Text("Filename") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth())
+                Choice("Show", group, types) { group = types[it] }
+                Choice("Sort by", sort, sorts) { sort = sorts[it] }
+                Note("Search includes all files directly in this folder. Large folders can take longer.")
+            }
+        },
+        confirmButton = { Button({ apply(term.trim(), group, sort) }) { Text("Apply") } },
+        dismissButton = { TextButton(cancel) { Text("Cancel") } })
 }
