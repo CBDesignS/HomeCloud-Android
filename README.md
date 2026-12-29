@@ -2,7 +2,7 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**HomeCloud v0.2.2 · Public Beta · Android 8 or later · Build 22**
+**HomeCloud v0.2.2 · Public Beta · Android 8 or later · Build 24**
 
 [What changed and known limits](RELEASE_NOTES.md) · [Report a security concern](SECURITY.md) · [Third-party notices](app/src/main/assets/THIRD_PARTY_NOTICES.txt)
 
@@ -225,7 +225,7 @@ Turn on **Automatic backup** for the rules you want in **Backup rules**. Open **
 
 **Back up on photo and video changes** is off by default. Enable automatic backups, **When Wi-Fi connects** and at least one automatic rule filtered to **Photos**, **Videos** or **Photos and videos**. Then turn on the switch in Settings. Android groups gallery changes, including edits and deletions, so a check may start after a delay. Only those three rule types run on this trigger. Audio and All accessible files keep their normal schedule.
 
-If away from home, a pending change can be picked up when Wi-Fi reconnects or by a scheduled check. The paired NAS, power limits and normal modification-time checkpoints still apply. An edit that preserves an old timestamp may need full verification. Deleting a local file never deletes a NAS copy.
+If away from home, a pending change can be picked up when Wi-Fi reconnects or by a scheduled check. Short automatic checks use regular background work. Above 64 files or 128 MiB per run, HomeCloud requests a foreground transfer. If Android blocks it, open HomeCloud and run the rule manually. The paired NAS, power limits and normal modification-time checkpoints still apply. An edit that preserves an old timestamp may need full verification. Deleting a local file never deletes a NAS copy.
 
 The default schedule checks on Wi-Fi connection and hourly, with a 20% minimum battery level and charging optional. Joining any Wi-Fi can trigger a check. Only the paired HTTPS certificate is accepted. Automatic requests use the active Wi-Fi network directly, without reading its name or falling back to mobile data. A VPN acting as the default network can prevent automatic backups.
 

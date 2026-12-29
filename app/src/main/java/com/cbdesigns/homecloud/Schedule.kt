@@ -169,7 +169,8 @@ class Schedule(private val app: CloudApp, private val prefs: SharedPreferences) 
         if (!media.enabled || !active || !options.arrival) return
         val work = OneTimeWorkRequestBuilder<AutoWorker>().setConstraints(constraints())
             .setInputData(workDataOf("media" to true))
-            .setInitialDelay(12, TimeUnit.SECONDS)
+            // The content job already debounces changes for 30 seconds. Start now
+            // while Android still grants the job background network access.
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 2, TimeUnit.MINUTES).build()
         manager.enqueueUniqueWork(MEDIA_WORK, ExistingWorkPolicy.KEEP, work)
     }

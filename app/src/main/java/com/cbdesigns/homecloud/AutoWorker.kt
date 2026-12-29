@@ -58,6 +58,12 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         if (arrival && !options.arrival) return@withContext Result.success()
         val network = schedule.network()
         if (network == null) {
+            // Android can withdraw background network access between the
+            // constraint callback and this worker. Keep the change pending.
+            if (mediaWork && runAttemptCount < 2) {
+                schedule.report("Waiting for Wi-Fi access • Retry queued")
+                return@withContext Result.retry()
+            }
             schedule.report("Waiting for Wi-Fi")
             return@withContext Result.success()
         }
@@ -77,6 +83,10 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val start = SystemClock.elapsedRealtime()
         var sent = 0L
         var foreground = false
+        // Keep short transfers in ordinary WorkManager jobs. Android may
+        // refuse foreground service starts while the app is in the background.
+        var remainingFiles = 64
+        var remainingBytes = 128L * 1024 * 1024
         var uploaded = 0
         var skipped = 0
         var conflicts = 0
@@ -105,7 +115,12 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                                 context.plan(rule) { target, previous -> scan(resolver, target, previous, job) }
                             }
                             if (plan.files.isEmpty()) continue
-                            if (!foreground) {
+                            remainingFiles -= plan.files.size
+                            for (file in plan.files) {
+                                if (remainingBytes < 0) break
+                                remainingBytes -= file.size
+                            }
+                            if (!foreground && (remainingFiles < 0 || remainingBytes < 0)) {
                                 val notification = notice("Preparing files…", active = true)
                                 val info = if (Build.VERSION.SDK_INT >= 29)
                                     ForegroundInfo(PROGRESS, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
@@ -127,7 +142,7 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                                     manual.message = "Automatic • ${rule.name}\n$title\n$done of ${plan.files.size} checked"
                                     manual.fraction = done.toFloat() / plan.files.size
                                     val now = SystemClock.elapsedRealtime()
-                                    if (now - updated > 1500) {
+                                    if (foreground && now - updated > 1500) {
                                         notify(PROGRESS, "$done of ${plan.files.size} files checked")
                                         updated = now
                                     }
