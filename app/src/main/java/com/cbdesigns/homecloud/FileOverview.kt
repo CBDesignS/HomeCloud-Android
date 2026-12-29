@@ -7,7 +7,7 @@ import kotlinx.coroutines.ensureActive
 internal const val ACTIVITY_LIMIT = 40
 internal const val RECENT_ACTIVITY = 5
 
-internal fun retainedActivity(log: List<String>, keep: Int): List<String> {
+internal fun <T> retainedActivity(log: List<T>, keep: Int): List<T> {
     require(keep == 0 || keep == RECENT_ACTIVITY)
     return log.take(keep)
 }

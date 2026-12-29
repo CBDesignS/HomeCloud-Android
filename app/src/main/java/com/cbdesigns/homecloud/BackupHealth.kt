@@ -62,12 +62,13 @@ internal class BackupHealth(private val app: CloudApp, private val scope: Corout
         app.testing = true
         status = if (repair) "Preparing repairs…" else "Listing eligible phone files…"
         task = scope.launch {
+            val history = TransferHistory("Repair")
             try {
                 val job = coroutineContext.job
                 val summary = withContext(Dispatchers.IO + backupNetwork.asContextElement(wifi)) {
                     val server = restoreServer(app.prefs)
                     if (repair) {
-                        val result = repairFiles(server, active, fixes, job, ::open) { done ->
+                        val result = repairFiles(server, active, fixes, job, ::open, history) { done ->
                             fraction = done.toFloat() / fixes.size
                             status = "Repairing • $done of ${fixes.size} checked"
                         }
@@ -121,10 +122,15 @@ internal class BackupHealth(private val app: CloudApp, private val scope: Corout
                 completed = !repair
                 status = summary
                 val label = if (repair) "Repair" else if (recent) "Recent check" else if (full) "Full verification" else "Quick check"
-                app.manual.record("$label • ${active.name}\n$summary", showOnHome = false)
+                if (repair) app.manual.recordRun(history, "$label • ${active.name}\n$summary", showOnHome = false)
+                else app.manual.record("$label • ${active.name}\n$summary", showOnHome = false)
             } catch (e: Exception) {
                 status = if (e is CancellationException) "Stopped. Completed copies stay in place."
                     else "Incomplete • ${failureReason(e)}"
+                if (repair) {
+                    history.interrupted(status)
+                    app.manual.recordRun(history, "Repair • ${active.name}\n$status", showOnHome = false)
+                }
             } finally {
                 app.testing = false
                 running = false

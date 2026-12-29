@@ -1,16 +1,15 @@
-# HomeCloud v0.2.6 — Public Beta
+# HomeCloud v0.2.7 — Public Beta
 
-## Changes since v0.2.4
+## Changes since v0.2.6
 
-- See automatic backup status, including pending media changes, power limits, retries and the most recent successful check. Diagnostics reports the latest trigger, duration and bytes sent.
-- If Android denies a foreground transfer, HomeCloud can continue within a shared eight-minute background budget. Confirmed batches are preserved if time runs out.
-- Open a destination to search filenames, filter by file type, sort by name, date or size, and move between loaded photos and videos. **Possible copies** highlights similar names for review without changing any files.
-- See volume capacity and free space with [HomeCloud Docker v0.2.6](https://github.com/CBDesignS/HomeCloud-Docker/releases/tag/v0.2.6). Older servers continue to show file counts and folder sizes.
-- Activity shows the latest five entries by default. Expand up to 40 or clear older entries with confirmation. This only changes the local log.
+- Tap a new backup or repair in Activity to inspect confirmed uploads, identical files and separate conflict copies. Search by original filename even when the NAS is offline.
+- See which rule ran and what started the transfer. Where available, interrupted attempts identify the file that was being processed as unconfirmed.
+- Photos and videos show modification time and size first. The full filename is selectable.
+- Filter Activity by rule. The 7-day and 30-day totals cover retained records only. Clearing entries removes their details. Existing summaries stay readable but cannot be expanded into historical filenames.
 
 ## Install or update
 
-Download **HomeCloud-Android-0.2.6.apk** and its **.sha256** file from this release. Compare the SHA-256 checksum before opening the APK. The existing HomeCloud signer is retained. Install build 30 over earlier versions without uninstalling it to preserve your pairing and rules.
+Download **HomeCloud-Android-0.2.7.apk** and its **.sha256** file from this release. Compare the SHA-256 checksum before opening the APK. The existing HomeCloud signer is retained. Install build 31 over earlier versions without uninstalling it to preserve your pairing and rules.
 
 For a new installation, scan a device invitation from **Devices**. On Android 10 or later, open **Settings → Allow original media**. Android may hide GPS tags until permission is granted. People with access to NAS copies can see embedded locations. If original access is unavailable, the affected media backup pauses. Test a small folder and a restore first.
 

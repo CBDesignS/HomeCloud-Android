@@ -2,7 +2,7 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**HomeCloud v0.2.6 · Public Beta · Android 8 or later · Build 30**
+**HomeCloud v0.2.7 · Public Beta · Android 8 or later · Build 31**
 
 [What changed and known limits](RELEASE_NOTES.md) · [Report a security concern](SECURITY.md) · [Third-party notices](app/src/main/assets/THIRD_PARTY_NOTICES.txt)
 
@@ -75,6 +75,16 @@ Open **Settings → Diagnostics** to check Wi-Fi, power, phone storage, notifica
 On the same Wi-Fi as your NAS, choose **Scan QR Code**, allow camera access and scan the device invitation from **Devices**. Confirm the server address before pairing. This build accepts private IPv4 addresses and HTTPS only.
 
 Before adding a photo or video rule on Android 10 or newer, open **Backup rules → Allow original media**. If Android revokes access, grant it again and retry the affected backup. [See how HomeCloud handles GPS tags](#preserve-original-media).
+
+### Activity and transfer details
+
+Tap an **Activity** entry to view the original summary. New backups and repairs include results by rule and destination. Search by part of the original filename or choose **Uploaded**, **Identical**, **Conflicts** or **Unconfirmed**. A conflict can be either a new upload or an existing identical copy under a separate name. An unconfirmed item is the file being processed when an attempt stopped. It may already exist on the NAS. Check **Verify files** before taking further action. Files never reached by the run have no result.
+
+For photos and videos the phone file modification time and size appear above the selectable filename. This time can differ from the capture time. History is local and opens without a NAS connection. Entries from earlier versions have summaries only.
+
+The rule filter uses the saved backup rule identity. Changing a rule's scope starts a new history. Tap the period to switch between 7 and 30 days. Totals count confirmed uploads and their file sizes in the retained records only, excluding retries and network overhead. Activity keeps the latest 40 entries for all rules combined. Clearing entries also removes their file details and reduces these totals. The backup checkpoints on the server stay intact.
+
+### Browse files
 
 Tap a destination on Home to see the count and combined size of files directly inside it. Subfolders are excluded. Browse in **Grid** or **List**, pull down to refresh or **Load more** after 100 files. **Previous** and **Next** move between loaded photos and videos in the current order. Other files show details. Browsing is read-only.
 
@@ -266,7 +276,8 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 | 0.2.4 | Clearer labels for running a rule and verifying files |
 | 0.2.5 | Dashboard status, automatic check diagnostics, Wi-Fi recovery and large transfer fallback |
 | 0.2.6 | Storage visibility, search, filtering, media navigation and Activity controls |
-| 0.2.7 (planned) | Per-rule backup history, clearer results and diagnostics for delayed or failed jobs |
+| 0.2.7 | Searchable transfer details, per-rule Activity filters and totals for retained backup records |
+| 0.2.8 (planned) | Improve selective restore and multi-file downloads with a selection review, clearer progress and retrying failed files |
 
 Remote access and advanced media management are future features.
 

@@ -52,10 +52,10 @@ internal fun verifyBatch(server: JSONObject, destination: String, files: List<So
 }
 
 internal fun repairFiles(server: JSONObject, rule: Rule, issues: List<FindingFile>, job: Job,
-    open: (Source) -> java.io.InputStream?, update: (Int) -> Unit): Counts {
+    open: (Source) -> java.io.InputStream?, history: TransferHistory? = null, update: (Int) -> Unit): Counts {
     require(issues.isNotEmpty() && issues.all { it.repairable })
     val expected = issues.associate { it.file.name to checkNotNull(it.hash) }
     require(expected.size == issues.size)
     val plan = Plan(rule, issues.map { it.file }, 1, 0)
-    return transfer(open, server, listOf(plan), job, repairs = expected) { _, done, _, _ -> update(done) }
+    return transfer(open, server, listOf(plan), job, repairs = expected, history = history) { _, done, _, _ -> update(done) }
 }
