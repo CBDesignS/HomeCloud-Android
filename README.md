@@ -2,7 +2,7 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**HomeCloud v0.2.2 · Public Beta · Android 8 or later · Build 24**
+**HomeCloud v0.2.4 · Public Beta · Android 8 or later · Build 27**
 
 [What changed and known limits](RELEASE_NOTES.md) · [Report a security concern](SECURITY.md) · [Third-party notices](app/src/main/assets/THIRD_PARTY_NOTICES.txt)
 
@@ -39,7 +39,7 @@ The app requests media location access to preserve GPS tags. Android can also re
 
 HomeCloud converts the selected folder's local photo and video document URIs to MediaStore URIs and requires the original bytes. Videos on Android 12 and newer also request the original format. If permission is missing, the provider cannot supply an indexed original or the size changes, the affected batch stops without advancing its checkpoint. Use a local indexed media folder and retry. Quick checks compare names and sizes only. Android 8 and 9 use the selected document stream.
 
-After upgrading, run **Verify existing backup → Full verification** to review earlier copies. The upgrade does not rescan old files or remove earlier conflict copies. Review results before approving repairs. A GPS-filtered copy and its unfiltered original have different checksums.
+After upgrading, run **Verify files → Full verification** to review earlier copies. The upgrade does not rescan old files or remove earlier conflict copies. Review results before approving repairs. A GPS-filtered copy and its unfiltered original have different checksums.
 
 Read the [release readiness review](RELEASE_READINESS.md) and [privacy notice](PRIVACY.md). The app also includes an offline summary in **Settings → Privacy**.
 
@@ -47,7 +47,7 @@ Read the [release readiness review](RELEASE_READINESS.md) and [privacy notice](P
 
 ## Verify an existing backup
 
-Open **Backup rules → Verify existing backup** on a rule. The check starts with files currently on the phone matching the rule's folder, filter and start date. It ignores the normal last-backup cutoff and includes new eligible files. It does not audit NAS-only files, subfolders, deleted phone originals or files outside the rule.
+Open **Backup rules → Verify files** on a rule. The check starts with files currently on the phone matching the rule's folder, filter and start date. It ignores the normal last-backup cutoff and includes new eligible files. It does not audit NAS-only files, subfolders, deleted phone originals or files outside the rule.
 
 - **Quick check** compares exact names and sizes in batches of up to 500, without reading file contents. Equal sizes do not prove integrity. A separate conflict copy can appear missing or different.
 - **Recent check** lists the phone folder and compares SHA-256 for only the newest 500 eligible files by modification time. It reports the number covered and the eligible total. Daily backups remain incremental.
@@ -87,7 +87,7 @@ Open a file and tap **Save or restore**, or tap **Select** in a destination and 
 
 Keep HomeCloud open. **Stop** leaves completed copies in place. Check the transfer summary or Activity. The NAS originals and backup checkpoints stay unchanged. A restore requires the matching Docker update. Files are never restored automatically.
 
-Open **Backup rules → Add backup rule** to select a folder with Android’s picker. The app persists read access for saved rules and releases it when the last rule using a folder is deleted. Choose **Save & run this rule** in the editor or **Back up this rule** on a saved rule to review that rule alone. Cancelling the review keeps the saved settings.
+Open **Backup rules → Add backup rule** to select a folder with Android’s picker. The app persists read access for saved rules and releases it when the last rule using a folder is deleted. Choose **Save & run this rule** in the editor or **Run this rule** on a saved rule to review that rule alone. Cancelling the review keeps the saved settings.
 
 Choose **Home → Backup Now** to review all rules, including those with automatic backup off. The scan covers visible files directly inside each chosen folder. It uses modification time, so older files copied into a folder after a successful backup can fall outside the next scan. Subfolders and dotfiles are excluded. Keep HomeCloud open after tapping **Start backup**. Counts before transfer include possible duplicates. Check **Activity** for results.
 
@@ -161,7 +161,7 @@ A previous NAS copy may retain GPS metadata that is absent from the version Andr
 
 Manual and automatic backups hash each eligible phone file before transmission. This adds a local read and may increase battery use. The NAS compares same-name files by length and SHA-256. Identical files are skipped. Different content is saved as a separate copy, for example `photo (HomeCloud 0123456789abcdef).jpg`. The short suffix is for naming only. A retry compares the full digest before reusing that copy. A different file occupying the alternate name stops confirmation. Inspect the files, move the unrelated copy to a safe location and retry.
 
-The conflict count overlaps the uploaded and identical counts. No eligible files means the rule found nothing new. The scan still uses modification timestamps. Older files and edits retaining their previous timestamps are not audited retroactively. Choose **Verify existing backup** to check older eligible files. Restore retains its existing skip-by-name policy.
+The conflict count overlaps the uploaded and identical counts. No eligible files means the rule found nothing new. The scan still uses modification timestamps. Older files and edits retaining their previous timestamps are not audited retroactively. Choose **Verify files** to check older eligible files. Restore retains its existing skip-by-name policy.
 
 ## First connection
 
@@ -255,7 +255,8 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 | 0.2.0 | Public beta preparation, updated build dependencies, security reporting and packaged third-party notices |
 | 0.2.1 | Reduce duplicate checks, share NAS lookups and show transfer statistics and the next scheduled window |
 | 0.2.2 | Optional Wi-Fi server discovery and photo/video change backups |
-| Next | Measure battery use and reliability across multiple days, Wi-Fi changes, restarts and large transfers |
+| 0.2.4 | Clearer labels for running a rule and verifying files |
+| 0.2.5 (planned) | Measure battery use and reliability across multiple days, Wi-Fi changes, restarts and large transfers |
 
 Remote access and advanced media management are future features.
 
