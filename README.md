@@ -2,7 +2,7 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**HomeCloud v0.2.9 · Public Beta · Android 8 or later · Build 33**
+**HomeCloud v0.2.10 · Public Beta · Android 8 or later · Build 34**
 
 [What changed and known limits](RELEASE_NOTES.md) · [Report a security concern](SECURITY.md) · [Third-party notices](app/src/main/assets/THIRD_PARTY_NOTICES.txt)
 
@@ -98,8 +98,12 @@ Home lists the destinations returned by the server. Use **Refresh destinations**
 
 Open one file and tap **Save or restore**. For several files, tap **Select** in a destination and choose individual files or **Select all**. With a search or filter applied, **Select all matching** includes matching entries beyond the first page. Large folders can take a while to list. Tap **Review files** to remove items from this transfer and see the selected size.
 
-- **Save in Downloads/HomeCloud** creates new copies on Android 10 or later. Android can number additional copies.
-- **Restore to phone folder** opens the system folder picker and suggests a matching backup folder where possible. Choose a writable local folder that supports renaming. Existing names and repeated names are skipped without comparing contents. Restoring into a backup folder may cause another backup check.
+- **Save in Downloads/HomeCloud** works on Android 10 or later. Android can hide downloads created by other apps and number additional copies.
+- **Restore to phone folder** opens the system folder picker and suggests a matching backup folder where possible. Choose a writable local folder that supports renaming. Restoring into a backup folder may cause another backup check.
+
+HomeCloud checks accessible same-name files and its own numbered alternatives in the selected destination. Different sizes indicate a conflict. For equal sizes it compares SHA-256 with the NAS, so checking large existing videos may take time. Empty files can be compared by length. Identical copies are skipped. If contents differ or a match cannot be confirmed, leave **Keep both** unticked to skip, or tick it to save under the suggested new name. HomeCloud never overwrites an existing copy. This check does not search unrelated filenames or other folders.
+
+As each file arrives, HomeCloud hashes the version-checked NAS stream. It closes and reads back the temporary phone copy to check its length and SHA-256 before publishing. This adds a local read without a second download. A failed check leaves the file unfinished for retry. The summary separates verified saves, identical skips, conflicts skipped and failures.
 
 Check the destination, skipped names and space required before confirming. HomeCloud checks free space for Downloads and folders on primary phone storage. Other document providers may not report available space. The estimate excludes skipped files and cannot guarantee a provider will accept a write.
 
@@ -287,6 +291,7 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 | 0.2.7 | Searchable transfer details, per-rule Activity filters and totals for retained backup records |
 | 0.2.8 | Selective restore, multi-page selection, storage checks, progress, retry and per-file download history |
 | 0.2.9 | Recover unfinished restores after an app restart. Review remaining files, recheck destination space and flag changed originals before retrying. |
+| 0.2.10 | Verify restored copies before publication, skip identical files and offer Keep both for conflicts |
 
 Remote access and advanced media management are future features.
 

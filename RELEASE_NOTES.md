@@ -1,15 +1,15 @@
-# HomeCloud v0.2.9 — Public Beta
+# HomeCloud v0.2.10 — Public Beta
 
-## Changes since v0.2.8
+## Changes since v0.2.9
 
-- Review an interrupted download or restore from Home after reopening the app or restarting your phone.
-- Skip completed copies and review changed, missing or possibly saved files before resuming.
-- Choose the destination again to refresh storage and filename checks. Partial files restart from the beginning.
-- Discard the unfinished list without removing saved files or NAS originals.
+- Verify the size and SHA-256 of each temporary phone copy against the downloaded bytes before making it visible.
+- Skip identical same-name files and recognise previous Keep both copies in the chosen destination.
+- Review conflicts individually. Leave Keep both unticked to skip or select it to save a numbered copy. The storage estimate updates with your choices.
+- See verified saves, identical skips, skipped conflicts and failures in the summary. Android can hide other apps’ downloads, so some duplicates may be invisible.
 
 ## Install or update
 
-Download **HomeCloud-Android-0.2.9.apk** and its **.sha256** file from this release. Compare the SHA-256 checksum before opening the APK. The existing HomeCloud signer is retained. Install build 33 over earlier versions without uninstalling it to preserve your pairing and rules.
+Download **HomeCloud-Android-0.2.10.apk** and its **.sha256** file from this release. Compare the SHA-256 checksum before opening the APK. The existing HomeCloud signer is retained. Install build 34 over earlier versions without uninstalling it to preserve your pairing and rules.
 
 For a new installation, scan a device invitation from **Devices**. On Android 10 or later, open **Settings → Allow original media**. Android may hide GPS tags until permission is granted. People with access to NAS copies can see embedded locations. If original access is unavailable, the affected media backup pauses. Test a small folder and a restore first.
 

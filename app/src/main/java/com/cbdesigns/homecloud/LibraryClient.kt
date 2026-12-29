@@ -24,6 +24,9 @@ internal class LibraryClient(private val server: JSONObject) {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
     }
 
+    fun compare(id: String, file: Entry, local: LocalCopy, job: kotlinx.coroutines.Job, open: () -> java.io.InputStream?) =
+        compareLocal(server, id, file, local, job, open)
+
     fun page(id: String, order: String, offset: Int) = readPage(server, id, order, offset)
 
     fun video(file: Entry): MediaDataSource = object : MediaDataSource() {
