@@ -1,6 +1,6 @@
 # HomeCloud privacy notice
 
-This describes Android 0.2.0 and its companion NAS service. Your NAS administrator controls the storage, access and retention of the files you send.
+This describes Android 0.2.2 and its companion NAS service. Your NAS administrator controls the storage, access and retention of the files you send.
 
 ## Data on your phone
 
@@ -16,7 +16,11 @@ Backups can run without a prompt when enabled. Diagnostics can check the server.
 
 ## Media locations
 
-Android may mask location tags before providing a file. On Android 10 and newer HomeCloud asks for media location permission to preserve these tags when reading original photos and videos from selected folders. People with access to the NAS copies can see the embedded locations. HomeCloud does not track live location. You can revoke this permission in Android Settings. If original access is unavailable, HomeCloud stops the affected batch instead of silently uploading filtered media.
+Android may require storage or photo and video permissions in addition to folder permission. Full media access applies to the requested media types across your library. HomeCloud reads backup candidates from the selected rule folders. Limited access may exclude future files. Android may mask location tags before providing a file. On Android 10 and newer HomeCloud asks for media location permission to preserve these tags when reading original photos and videos from selected folders. People with access to the NAS copies can see the embedded locations. HomeCloud does not track live location. You can revoke this permission in Android Settings. If original access is unavailable, HomeCloud stops the affected batch instead of silently uploading filtered media.
+
+## Local discovery
+
+Find HomeCloud server uses Android DNS-SD on Wi-Fi for up to 20 seconds while the search is open. The app temporarily enables multicast reception. Other LAN devices can see the search. Results are held in memory. No credentials are sent to a discovered address based on discovery alone. An advertising server reveals its display name, address, port, protocol version and setup or pairing state to the LAN.
 
 ## Other services
 
@@ -25,3 +29,7 @@ Manual and optional daily update checks contact GitHub, which receives the netwo
 ## Removing access
 
 Remove a rule to release its folder permission when no other rule uses it. **Forget server** clears connection details, rules and activity on this phone. Revoke the device in the NAS dashboard as well. These actions leave uploaded originals and restored files in place. Manage those copies separately. To remove all local app preferences, clear app data in Android Settings.
+
+## Optional media triggers
+
+Android can signal gallery changes outside your chosen folders. The trigger stores a pending change number without recording gallery paths or URIs. Only automatic photo and video rules can upload in response. Scheduled checks remain independent.

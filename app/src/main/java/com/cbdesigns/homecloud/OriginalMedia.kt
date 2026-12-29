@@ -32,6 +32,25 @@ internal fun Source.isVisualMedia() = mime.startsWith("image/", true) || mime.st
 internal fun Context.hasMediaLocation() = Build.VERSION.SDK_INT < 29 ||
     checkSelfPermission(Manifest.permission.ACCESS_MEDIA_LOCATION) == PackageManager.PERMISSION_GRANTED
 
+// A SAF folder grant may cover the base MediaStore URI but not its
+// requireOriginal variant. Request only media kinds covered by the rules.
+internal fun originalPermissions(api: Int, filters: List<String>): List<String> = buildList {
+    if (api < 29) return@buildList
+    val photos = filters.isEmpty() || filters.any { it != "Videos" && it != "Audio" }
+    val videos = filters.isEmpty() || filters.any { it != "Photos" && it != "Audio" }
+    if (!photos && !videos) return@buildList
+    if (api >= 33) {
+        if (photos) add(Manifest.permission.READ_MEDIA_IMAGES)
+        if (videos) add(Manifest.permission.READ_MEDIA_VIDEO)
+        if (api >= 34) add(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+    } else add(Manifest.permission.READ_EXTERNAL_STORAGE)
+    add(Manifest.permission.ACCESS_MEDIA_LOCATION)
+}
+
+internal fun Context.fullOriginalAccess(permissions: List<String>) =
+    permissions.all { it == Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED ||
+        checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
 // Use one source policy for hashing, uploading, full checks and repairs. A
 // provider refusing the original must never trigger a filtered-stream retry.
 internal fun Context.openBackupSource(file: Source): InputStream? {
@@ -56,6 +75,8 @@ internal fun Context.openBackupSource(file: Source): InputStream? {
             source.close()
             throw e
         }
+    } catch (e: SecurityException) {
+        throw PairProblem("Android denied the original for ${file.name}. Open HomeCloud Settings → Allow original media and check Photos and videos access. Then retry.")
     } catch (e: PairProblem) {
         throw e
     } catch (e: Exception) {
@@ -68,28 +89,33 @@ internal fun OriginalAccessPanel(onlyIfNeeded: Boolean = false) {
     if (Build.VERSION.SDK_INT < 29) return
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    var granted by remember { mutableStateOf(context.hasMediaLocation()) }
+    val rules = (context.applicationContext as CloudApp).rules.items
+    val permissions = originalPermissions(Build.VERSION.SDK_INT, rules.map { it.filter })
+    if (permissions.isEmpty()) return
+    var granted by remember(permissions) { mutableStateOf(context.fullOriginalAccess(permissions)) }
     var denied by rememberSaveable { mutableStateOf(false) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        granted = context.hasMediaLocation()
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        granted = context.fullOriginalAccess(permissions)
         denied = !granted
     }
-    DisposableEffect(owner, context) {
+    DisposableEffect(owner, context, permissions) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) granted = context.hasMediaLocation()
+            if (event == Lifecycle.Event.ON_RESUME) granted = context.fullOriginalAccess(permissions)
         }
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
     if (onlyIfNeeded && granted) return
     Panel {
-        Item(Mark.Photo, "Original media", if (granted) "Location metadata access allowed"
-            else "Photo and video backups need permission to preserve embedded GPS data.")
+        Item(Mark.Photo, "Original media", if (granted) "Original media permissions granted"
+            else "Folder access alone may not let Android provide unmodified photos and videos.")
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Note("People with access to the NAS copies can see where photos and videos were taken. HomeCloud does not track your location.")
-            if (!granted && Build.VERSION.SDK_INT >= 34) Note("If Android offers limited access, it can expire. Choose Allow all for unattended backups.")
-            if (!granted) Button({ permission.launch(Manifest.permission.ACCESS_MEDIA_LOCATION) },
+            if (!granted) Note(if (Build.VERSION.SDK_INT >= 33)
+                "Full access lets Android share the requested media types across your library. HomeCloud backs up only your selected folders. Limited access may exclude new files."
+                else "Android may require storage permission to read originals. HomeCloud backs up only the folders you choose.")
+            if (!granted) Button({ permission.launch(permissions.toTypedArray()) },
                 Modifier.fillMaxWidth()) { Text("Allow original media") }
             if (granted || denied) TextButton({
                 context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName)))

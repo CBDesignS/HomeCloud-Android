@@ -59,6 +59,7 @@ class Schedule(private val app: CloudApp, private val prefs: SharedPreferences) 
         private set
     var callbackError by mutableStateOf(false)
         private set
+    internal val media by lazy { MediaMonitor(app, prefs) }
     var current: kotlinx.coroutines.Job? = null
     private val manager get() = WorkManager.getInstance(app)
     private val cm get() = app.getSystemService(ConnectivityManager::class.java)
@@ -79,6 +80,7 @@ class Schedule(private val app: CloudApp, private val prefs: SharedPreferences) 
         prefs.edit().putLong("lastWifi", network.networkHandle).apply()
     }
     fun restoreIfNeeded() {
+        media.restore()
         if (!active || !options.arrival || listening) return
         try {
             cm.registerNetworkCallback(wifi, listener, Handler(Looper.getMainLooper()))
@@ -105,6 +107,7 @@ class Schedule(private val app: CloudApp, private val prefs: SharedPreferences) 
     }
 
     fun reset() {
+        media.observe(false)
         options = Options()
         status = ""
         configure()
@@ -128,6 +131,7 @@ class Schedule(private val app: CloudApp, private val prefs: SharedPreferences) 
     }
 
     fun configure() {
+        media.reconfigure()
         manager.cancelUniqueWork(JOIN)
         manager.cancelUniqueWork(RETRY)
         callbackError = false
@@ -159,6 +163,15 @@ class Schedule(private val app: CloudApp, private val prefs: SharedPreferences) 
             }
             enqueue(false)
         }
+    }
+
+    internal fun enqueueMedia() {
+        if (!media.enabled || !active || !options.arrival) return
+        val work = OneTimeWorkRequestBuilder<AutoWorker>().setConstraints(constraints())
+            .setInputData(workDataOf("media" to true))
+            .setInitialDelay(12, TimeUnit.SECONDS)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 2, TimeUnit.MINUTES).build()
+        manager.enqueueUniqueWork(MEDIA_WORK, ExistingWorkPolicy.KEEP, work)
     }
 
     fun enqueue(retry: Boolean) {

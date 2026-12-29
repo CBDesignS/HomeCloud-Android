@@ -255,6 +255,7 @@ private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit, open: (String
     val context = androidx.compose.ui.platform.LocalContext.current
     val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         val contents = result.contents
+        if (contents == null) state.selectedEndpoint = null
         if (contents != null) state.scan(contents)
         else if (context.checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED)
             state.error = "Camera access is needed to scan the device QR. Allow Camera in Android Settings → Apps → HomeCloud → Permissions, then try again."
@@ -265,11 +266,14 @@ private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit, open: (String
     if (!state.paired) {
         Hero(if (state.busy) "Pairing…" else "Not paired", "Connect to your HomeCloud server.", "SETUP")
         Panel { Item(Mark.Phone, "Add this phone", "Join your NAS Wi-Fi. In the NAS dashboard, open Devices and create a pairing QR for the folders you want. Scan it within five minutes.") }
-        Button({
+        fun scanServer(expected: String?) {
+            state.selectedEndpoint = expected
             scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                 .setPrompt("Scan your HomeCloud device QR").setBeepEnabled(false)
                 .setOrientationLocked(false))
-        }, button, enabled = !state.busy) { Text("Scan QR Code", fontSize = 16.sp) }
+        }
+        FindServer(state.busy) { scanServer(it) }
+        OutlinedButton({ scanServer(null) }, button, enabled = !state.busy) { Text("Scan QR Code", fontSize = 16.sp) }
         Note("The camera reads the pairing QR on this phone. Only scan a code from your own NAS. No camera images are uploaded.")
         TextButton({ setDemo(true) }, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Explore demo") }
     } else {

@@ -2,7 +2,7 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**HomeCloud v0.2.1 · Public Beta · Android 8 or later · Build 21**
+**HomeCloud v0.2.2 · Public Beta · Android 8 or later · Build 22**
 
 [What changed and known limits](RELEASE_NOTES.md) · [Report a security concern](SECURITY.md) · [Third-party notices](app/src/main/assets/THIRD_PARTY_NOTICES.txt)
 
@@ -33,7 +33,9 @@ Keep an independent copy of important files. Start with a disposable folder and 
 
 **Why permission matters.** Android can hide embedded GPS coordinates when an app reads photos and videos. Even when a file looks identical, that change affects its checksum. HomeCloud automatically requests the original for each backup, full check and repair. Only you can grant the Android permission. If you already granted it and HomeCloud shows access is allowed, no further setup is needed.
 
-On Android 10 and newer, open **Backup rules → Allow original media** and grant access to embedded media locations. If Android offers limited access, it can expire. Choose **Allow all** for unattended backups. The same control is available in Settings. This allows original GPS tags to reach your NAS and anyone authorised to access those files. The app does not request live location or scan your entire gallery.
+**Upgrading from v0.2.1?** If the phone reports that Android cannot provide an original, keep your existing rule. Go to **Settings → Allow original media** and review the Android permission prompt. Choose full access for the requested media types if you want automatic backups of future photos or videos. Retry the affected rule. Older Android versions may call this storage permission.
+
+The app requests media location access to preserve GPS tags. Android can also require Photos and videos access to open the original even if the folder picker already granted access. Full access covers the requested media types throughout the library. HomeCloud uses only the folders in your rules. With limited access, unselected or future files can be unavailable. The app will stop an affected batch instead of sending an altered copy. People with access to the NAS can see embedded locations. HomeCloud does not track live location.
 
 HomeCloud converts the selected folder's local photo and video document URIs to MediaStore URIs and requires the original bytes. Videos on Android 12 and newer also request the original format. If permission is missing, the provider cannot supply an indexed original or the size changes, the affected batch stops without advancing its checkpoint. Use a local indexed media folder and retry. Quick checks compare names and sizes only. Android 8 and 9 use the selected document stream.
 
@@ -126,7 +128,7 @@ The script expects the HomeCloud alias in `HomeCloud-Android.jks` and a Windows 
 
 Download the APK from [GitHub Releases](https://github.com/CBDesignS/HomeCloud-Android/releases/latest). If the repository is still private, sign in with an authorised account. The accompanying .sha256 file contains its checksum.
 
-Pushes to main or development and manual runs test and build an unsigned APK for validation. To publish, first promote the tested commit to main, then create a fresh version tag such as `v0.2.1` matching version.properties. The signing prerequisite checks that the pushed tag and main still resolve to that commit. The [workflow](https://github.com/CBDesignS/HomeCloud-Android/actions/workflows/android.yml) checks the package, version and alignment. A separate job verifies the build checksum, signs with the permanent key, checks the certificate fingerprint and publishes the signed APK and checksum. Release tags must be unique.
+Pushes to main or development and manual runs test and build an unsigned APK for validation. To publish, first promote the tested commit to main, then create a fresh version tag such as `v0.2.2` matching version.properties. The signing prerequisite checks that the pushed tag and main still resolve to that commit. The [workflow](https://github.com/CBDesignS/HomeCloud-Android/actions/workflows/android.yml) checks the package, version and alignment. A separate job verifies the build checksum, signs with the permanent key, checks the certificate fingerprint and publishes the signed APK and checksum. Release tags must be unique.
 
 The android-release environment allows version tags matching `v*`. Its encrypted secrets are HOMECLOUD_KEYSTORE_BASE64 and HOMECLOUD_KEYSTORE_PASSWORD. Restrict who can push tags and review workflow changes before tagging. Keep the offline recovery copy. Local signing remains available for recovery.
 
@@ -221,6 +223,10 @@ The dashboard shows when the next scheduled check becomes eligible. Android can 
 
 Turn on **Automatic backup** for the rules you want in **Backup rules**. Open **Settings → Enable automatic backups** and review the selected rules. The global setting starts off. Once enabled, selected rules upload without another review, including existing eligible files. Manual and automatic work share the same rule history. Turning off automatic backups leaves manual backups available.
 
+**Back up on photo and video changes** is off by default. Enable automatic backups, **When Wi-Fi connects** and at least one automatic rule filtered to **Photos**, **Videos** or **Photos and videos**. Then turn on the switch in Settings. Android groups gallery changes, including edits and deletions, so a check may start after a delay. Only those three rule types run on this trigger. Audio and All accessible files keep their normal schedule.
+
+If away from home, a pending change can be picked up when Wi-Fi reconnects or by a scheduled check. The paired NAS, power limits and normal modification-time checkpoints still apply. An edit that preserves an old timestamp may need full verification. Deleting a local file never deletes a NAS copy.
+
 The default schedule checks on Wi-Fi connection and hourly, with a 20% minimum battery level and charging optional. Joining any Wi-Fi can trigger a check. Only the paired HTTPS certificate is accepted. Automatic requests use the active Wi-Fi network directly, without reading its name or falling back to mobile data. A VPN acting as the default network can prevent automatic backups.
 
 Android can delay WorkManager jobs. Select a different interval or an approximate daily time in Settings. Turn off **When Wi-Fi connects** for scheduled checks only. The app restores scheduling after reboot. After force-stopping it, reopen it to resume background operation. Grant notification permission for transfer progress and optional completion or failure notices. A quiet check with no new files updates the status without a success notification. Check Home for the last check and Activity for transfers.
@@ -248,19 +254,16 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 | 0.1.17 | Stricter QR invitation checks, a 256 KiB limit on GitHub update responses and clearer original media setup |
 | 0.2.0 | Public beta preparation, updated build dependencies, security reporting and packaged third-party notices |
 | 0.2.1 | Reduce duplicate checks, share NAS lookups and show transfer statistics and the next scheduled window |
+| 0.2.2 | Optional Wi-Fi server discovery and photo/video change backups |
 | Next | Measure battery use and reliability across multiple days, Wi-Fi changes, restarts and large transfers |
 
 Remote access and advanced media management are future features.
 
-### Camera-triggered backups (under consideration)
+### Find a server on Wi-Fi
 
-Explore an optional Android media change trigger. Group bursts of photos, allow videos to finish saving, honour existing Wi-Fi and power limits, and keep scheduled checks for missed events. Measure wakeups and battery use before enabling this. No continuous gallery monitoring is used.
+On an unpaired phone tap **Find HomeCloud server** for a 20-second, foreground-only DNS-SD search. The server needs the [optional Linux discovery overlay](https://github.com/CBDesignS/HomeCloud-Docker#optional-lan-discovery-on-linux). Only private IPv4 endpoints are shown. During setup, check the address and the server certificate against the NAS logs before entering the setup code in a browser. For an existing server, create a device invitation in **Devices**. Select **Scan device QR** beside the server. A different address in the QR is rejected.
 
-### Automatic server discovery (planned)
-
-Use mDNS/DNS-SD on the local LAN during initial setup. Stop advertising when setup finishes. After that, advertise only while a device invitation is active, for up to five minutes. Stop on successful pairing, cancellation or expiry when no other invitation remains.
-
-Android can use discovery to find the HTTPS endpoint. Keep the setup code, administrator-issued QR invitation and certificate verification. Never advertise credentials, codes or destination details. Keep direct QR pairing available on networks that block multicast.
+Results are unverified hints. The QR and certificate verification are still required. Check your LAN and router settings or use **Scan QR Code** directly if the service is missing. Older Docker releases and paired phones can continue using the existing connection.
 
 ### Server integration
 

@@ -91,6 +91,15 @@ fun AutomationSettings(state: Pairing) {
         Item(Mark.Phone, "When Wi-Fi connects", "Check for your NAS on joining Wi-Fi.") {
             Switch(o.arrival, { schedule.update(o.copy(arrival = it)) })
         }
+        val media = schedule.media
+        Item(Mark.Photo, "Back up on photo and video changes", when {
+            !media.eligible -> "Enable When Wi-Fi connects and an automatic Photos, Videos or Photos and videos rule."
+            media.unavailable -> "Watcher unavailable. Switch off and on to retry."
+            media.pending != 0L -> "Change pending • Waiting for a successful check"
+            else -> "Gallery changes can upload new or edited files from automatic photo and video rules on Wi-Fi. Power limits apply. Nothing is deleted."
+        }) {
+            Switch(media.enabled, media::observe, enabled = media.eligible || media.enabled)
+        }
         Item(Mark.Phone, "Only while charging", "Wait until the phone is charging.") {
             Switch(o.charging, { schedule.update(o.copy(charging = it)) })
         }

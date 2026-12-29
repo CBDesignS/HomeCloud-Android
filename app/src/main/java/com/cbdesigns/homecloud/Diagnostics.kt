@@ -76,8 +76,8 @@ internal class Diagnostics(private val app: CloudApp, private val scope: Corouti
                     findings = rows.toList()
                 }
                 if (Build.VERSION.SDK_INT >= 29) {
-                    val granted = app.hasMediaLocation()
-                    add("Original media", if (granted) "Location metadata permission granted" else "Allow original media in Settings", !granted)
+                    val granted = app.fullOriginalAccess(originalPermissions(Build.VERSION.SDK_INT, app.rules.items.map { it.filter }))
+                    add("Original media", if (granted) "No missing original media permissions" else "Allow original media in Settings", !granted)
                 }
                 add("Checked", LocalDateTime.now().format(format))
                 val wifi = schedule.network() != null

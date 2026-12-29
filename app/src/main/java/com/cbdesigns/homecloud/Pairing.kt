@@ -66,8 +66,16 @@ class Pairing(app: Application) : AndroidViewModel(app) {
 
     init { if (paired) refresh() }
 
+    var selectedEndpoint by mutableStateOf<String?>(null)
     fun scan(raw: String) {
+        val expected = selectedEndpoint
+        selectedEndpoint = null
         pending = runCatching { invitation(raw) }.getOrNull()
+        if (pending != null && expected != null && pending?.getString("url") != expected) {
+            pending = null
+            error = "The QR address doesn’t match the selected server. Check the NAS and try again."
+            return
+        }
         error = if (pending == null) "Use a HomeCloud device QR with a private IPv4 address from Devices on your NAS." else null
     }
 

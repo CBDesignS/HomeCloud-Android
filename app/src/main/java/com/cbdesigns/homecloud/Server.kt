@@ -19,6 +19,12 @@ private fun JSONObject.requiredText(key: String): String {
     return text
 }
 
+internal fun privateLanHost(host: String): Boolean {
+    val ip = host.split('.').map { it.toIntOrNull() ?: return false }
+    return ip.size == 4 && ip.all { it in 0..255 } && ip.joinToString(".") == host &&
+        (ip[0] == 10 || ip[0] == 192 && ip[1] == 168 || ip[0] == 172 && ip[1] in 16..31)
+}
+
 fun invitation(raw: String): JSONObject {
     require(raw.length <= 4096)
     val qr = JSONObject(raw)
@@ -31,9 +37,7 @@ fun invitation(raw: String): JSONObject {
     val address = qr.requiredText("url")
     val uri = URI(address)
     require(uri.port in 1..65535 && address == "https://${uri.host}:${uri.port}")
-    val ip = uri.host.split('.').map { it.toInt().also { n -> require(n in 0..255) } }
-    require(ip.size == 4 && ip.joinToString(".") == uri.host)
-    require(ip[0] == 10 || ip[0] == 192 && ip[1] == 168 || ip[0] == 172 && ip[1] in 16..31)
+    require(privateLanHost(uri.host))
     return qr
 }
 

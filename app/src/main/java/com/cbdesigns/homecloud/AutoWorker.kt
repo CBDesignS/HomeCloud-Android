@@ -47,7 +47,11 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
     override suspend fun doWork(): Result = withContext(Dispatchers.Main.immediate) {
         val options = schedule.options
-        val rules = automaticRules(options, app.rules.items)
+        val mediaWork = inputData.getBoolean("media", false)
+        val pending = schedule.media.pending
+        if (mediaWork && (!schedule.media.enabled || !schedule.media.eligible || pending == 0L))
+            return@withContext Result.success()
+        val rules = automaticRules(options, app.rules.items).filter { !mediaWork || it.mediaTriggerRule() }
         if (rules.isEmpty() || !schedule.active) return@withContext Result.success()
         schedule.restoreIfNeeded()
         val arrival = inputData.getBoolean("arrival", false)
@@ -57,7 +61,7 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             schedule.report("Waiting for Wi-Fi")
             return@withContext Result.success()
         }
-        if (schedule.shouldSkip(network, arrival, inputData.getBoolean("explicitRetry", false)))
+        if (pending == 0L && schedule.shouldSkip(network, arrival, inputData.getBoolean("explicitRetry", false)))
             return@withContext Result.success()
         if (manual.running || app.restoring || app.testing) return@withContext Result.retry()
         val battery = app.getSystemService(BatteryManager::class.java)
@@ -106,7 +110,13 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                                 val info = if (Build.VERSION.SDK_INT >= 29)
                                     ForegroundInfo(PROGRESS, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
                                     else ForegroundInfo(PROGRESS, notification)
-                                setForeground(info)
+                                try {
+                                    setForeground(info)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: IllegalStateException) {
+                                    throw PairProblem("Android blocked background transfer. Open HomeCloud and run this rule manually.")
+                                }
                                 foreground = true
                             }
                             var updated = 0L
@@ -140,7 +150,8 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 schedule.current = task
                 task.await()
             }
-            schedule.checked(network, issue == null)
+            if (!mediaWork) schedule.checked(network, issue == null)
+            if (pending != 0L && issue == null) schedule.media.confirm(pending)
             val stats = transferStats(app, sent, SystemClock.elapsedRealtime() - start, retries)
             val summary = "$uploaded uploaded • $skipped identical • $conflicts conflicts kept separately • $stats"
             if (issue != null) {
@@ -150,14 +161,15 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 if (options.errors) notify(OUTCOME, "Check the Activity Log for incomplete rules.", true)
             } else if (uploaded + skipped > 0) {
                 schedule.report(summary)
-                manual.record("Automatic • $summary", true)
+                manual.record(if (mediaWork) "Media change • $summary" else "Automatic • $summary", true)
                 if (options.successes) notify(OUTCOME, summary)
             } else {
                 schedule.report("Up to date • No new files found" + if (retries > 0) " • $retries retries" else "")
                 if (retries > 0) manual.record("Automatic • Connection recovered after $retries retries", showOnHome = false)
                 manual.message = ""
             }
-            Result.success()
+            // KEEP may have coalesced another change while this scan was running.
+            if (mediaWork && issue == null && schedule.media.pending != 0L) Result.retry() else Result.success()
         } catch (e: CancellationException) {
             if (!currentCoroutineContext().isActive) throw e
             schedule.report("Stopped")
@@ -168,6 +180,7 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val retryLater = temporary(e) && runAttemptCount < 2
             val text = when {
                 waiting -> "Waiting for the paired NAS on Wi-Fi"
+                e is PairProblem -> e.detail
                 e is SSLException -> "Could not verify the NAS certificate."
                 e is TemporaryResponse -> "NAS temporarily unavailable (HTTP ${e.code})."
                 e is IOException -> "Connection interrupted. Confirmed batches are saved."
