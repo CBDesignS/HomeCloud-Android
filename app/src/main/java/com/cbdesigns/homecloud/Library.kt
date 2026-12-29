@@ -34,8 +34,15 @@ private fun details(file: Entry): String {
 @Composable
 internal fun Library(dest: Destination, client: LibraryClient, restore: Restore, close: () -> Unit) {
     var selecting by remember { mutableStateOf(false) }
-    val picked = remember { mutableStateListOf<Entry>() }
-    fun clearSelection() { picked.clear(); selecting = false }
+    var picked by remember { mutableStateOf<Set<Entry>>(emptySet()) }
+    var selectingAll by remember { mutableStateOf(false) }
+    var selectionError by remember { mutableStateOf<String?>(null) }
+    fun clearSelection() {
+        selectingAll = false
+        selectionError = null
+        picked = emptySet()
+        selecting = false
+    }
     var grid by rememberSaveable { mutableStateOf(true) }
     var order by rememberSaveable { mutableStateOf(sorts.first()) }
     var type by rememberSaveable { mutableStateOf(types.first()) }
@@ -85,6 +92,22 @@ internal fun Library(dest: Destination, client: LibraryClient, restore: Restore,
             }
         } finally { loading = false }
     }
+    LaunchedEffect(selectingAll) {
+        if (!selectingAll) return@LaunchedEffect
+        try {
+            val current = result ?: return@LaunchedEffect
+            // Filtered views are already complete. Only an unfiltered view can have more pages.
+            val complete = withContext(Dispatchers.IO) {
+                loadListing(current, true) { client.page(dest.id, "date", it) }
+            }
+            if (!filtered) raw = complete
+            result = complete
+            picked = complete.files.toSet()
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) {
+            selectionError = (e as? PairProblem)?.detail ?: "Could not select all files. Check Wi-Fi and refresh."
+        } finally { selectingAll = false }
+    }
     val open = selected
     if (open != null) {
         val media = remember(result) { result.orEmptyFiles().filter { it.kind != "file" } }
@@ -122,7 +145,7 @@ internal fun Library(dest: Destination, client: LibraryClient, restore: Restore,
                         Note("$count · $size")
                     }
                 }
-                TextButton({ selecting = true }, enabled = !result?.files.isNullOrEmpty()) { Text("Select") }
+                TextButton({ selecting = true }, enabled = !loading && !result?.files.isNullOrEmpty()) { Text("Select") }
                 TextButton({ reload() }, enabled = !loading) { Text("Refresh") }
             }
             val data = result
@@ -134,14 +157,24 @@ internal fun Library(dest: Destination, client: LibraryClient, restore: Restore,
                 LinearProgressIndicator(progress = { 1f - volume.available.toFloat() / volume.capacity },
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
             }
-            if (selecting) Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton({
-                    if (picked.size == data?.files?.size) picked.clear()
-                    else { picked.clear(); picked.addAll(data.orEmptyFiles()) }
-                }, Modifier.weight(1f)) { Text(if (picked.size == data?.files?.size) "Clear" else "Select loaded") }
-                Button({ restore.review(client, picked.toList(), dest.id) }, enabled = picked.isNotEmpty()) {
-                    Text("Save or restore")
+            if (selecting) Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val all = data != null && picked.size == data.total
+                    TextButton({
+                        selectionError = null
+                        if (all) picked = emptySet() else selectingAll = true
+                    }, Modifier.weight(1f), enabled = !loading && !selectingAll && data != null) {
+                        Text(when {
+                            selectingAll -> "Loading…"
+                            all -> "Clear selection"
+                            filtered -> "Select all matching"
+                            else -> "Select all (${data?.total ?: 0})"
+                        })
+                    }
+                    Button({ restore.review(client, picked.toList(), dest.id) },
+                        enabled = picked.isNotEmpty() && !loading && !selectingAll) { Text("Review files") }
                 }
+                selectionError?.let { Note(it) }
             } else Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)
                 .padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
@@ -155,7 +188,7 @@ internal fun Library(dest: Destination, client: LibraryClient, restore: Restore,
             if (type == "Possible copies") Note("Similar names or conflict copies. Contents may differ.")
             if (loading && filtered) Note("Reading folder details…")
             Spacer(Modifier.height(10.dp))
-            PullToRefreshBox(loading && offset == 0, { if (!selecting) reload() }, Modifier.fillMaxSize()) {
+            PullToRefreshBox(loading && offset == 0, { if (!selecting && !loading) reload() }, Modifier.fillMaxSize()) {
                 LazyVerticalGrid(if (grid) GridCells.Adaptive(106.dp) else GridCells.Fixed(1),
                     state = scroll, modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 30.dp),
@@ -177,7 +210,7 @@ internal fun Library(dest: Destination, client: LibraryClient, restore: Restore,
                             .semantics { if (selecting) this.selected = marked }
                             .clickable(onClickLabel = if (!selecting) "Preview" else if (marked) "Deselect" else "Select") {
                                 if (!selecting) selected = file
-                                else if (marked) picked.remove(file) else picked.add(file)
+                                else if (!selectingAll) picked = if (marked) picked - file else picked + file
                             }
                         Box {
                         if (grid) Column(tile) {
@@ -196,7 +229,7 @@ internal fun Library(dest: Destination, client: LibraryClient, restore: Restore,
                         }
                     }
                     if (data != null && data.files.size < data.total) item(span = { GridItemSpan(maxLineSpan) }) {
-                        OutlinedButton({ offset = data.files.size }, enabled = !loading) {
+                        OutlinedButton({ offset = data.files.size }, enabled = !loading && !selectingAll) {
                             Text(if (loading) "Loading…" else "Load more")
                         }
                     }
