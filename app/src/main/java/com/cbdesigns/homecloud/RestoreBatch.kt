@@ -6,7 +6,8 @@ import kotlinx.coroutines.ensureActive
 
 internal class SourceUnavailable(val reason: String) : Exception(reason)
 
-internal data class RestorePlan(val files: List<Entry>, val skips: Set<String>, val free: Long?) {
+internal data class RestorePlan(val files: List<Entry>, val skips: Set<String>, val free: Long?,
+    val identical: Set<String> = emptySet(), val renamed: Map<String, String> = emptyMap()) {
     val required = files.fold(0L) { sum, entry ->
         require(entry.size >= 0)
         if (entry.name in skips) sum else Math.addExact(sum, entry.size)

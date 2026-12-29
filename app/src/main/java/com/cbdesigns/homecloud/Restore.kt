@@ -21,7 +21,7 @@ internal data class RestoreRequest(val client: LibraryClient, val files: List<En
     val recovery: RecoveryReview? = null, val prior: RestoreQueue? = null)
 internal data class Progress(val name: String, val index: Int, val count: Int, val done: Long, val total: Long,
     val rate: TransferRate? = null)
-internal data class RestoreTarget(val request: RestoreRequest, val tree: Uri?, val plan: RestorePlan, val label: String)
+internal data class RestoreTarget(val request: RestoreRequest, val tree: Uri?, val plan: RestorePlan, val label: String, val review: ConflictReview)
 
 private fun mime(name: String) = MimeTypeMap.getSingleton()
     .getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
@@ -29,17 +29,30 @@ private fun mime(name: String) = MimeTypeMap.getSingleton()
 internal fun validRestoreName(name: String) = name.isNotBlank() && !name.startsWith('.') &&
     name.toByteArray().size <= 255 && name.none { it in "/\\:" || it.isISOControl() }
 
-private fun ContentResolver.names(parent: Uri): MutableSet<String> {
-    val children = DocumentsContract.buildChildDocumentsUriUsingTree(parent, DocumentsContract.getTreeDocumentId(parent))
-    val names = mutableSetOf<String>()
-    val cursor = query(children, arrayOf(Document.COLUMN_DISPLAY_NAME), null, null, null)
-        ?: throw IOException("Folder unavailable")
+private fun ContentResolver.localFiles(tree: Uri?): List<LocalCopy> {
+    val rows = mutableListOf<LocalCopy>()
+    val cursor = if (tree != null) {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        query(children, arrayOf(Document.COLUMN_DISPLAY_NAME, Document.COLUMN_DOCUMENT_ID,
+            Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED), null, null, null)
+    } else if (Build.VERSION.SDK_INT >= 29) {
+        query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns._ID, MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED),
+            "relative_path = ? AND is_pending = 0", arrayOf(Environment.DIRECTORY_DOWNLOADS + "/HomeCloud/"), null)
+    } else null
+    if (cursor == null) throw IOException("Folder unavailable")
     cursor.use {
         if (it.extras.getBoolean(DocumentsContract.EXTRA_LOADING) || it.extras.containsKey(DocumentsContract.EXTRA_ERROR))
             throw PairProblem("Folder listing incomplete. Try again.")
-        while (it.moveToNext()) names.add(it.getString(0).lowercase())
+        while (it.moveToNext()) {
+            val uri = if (tree != null) DocumentsContract.buildDocumentUriUsingTree(tree, it.getString(1))
+                else if (Build.VERSION.SDK_INT >= 29) android.content.ContentUris.withAppendedId(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI, it.getLong(1)) else error("Downloads unavailable")
+            rows.add(LocalCopy(it.getString(0), uri.toString(), if (it.isNull(2)) null else it.getLong(2),
+                if (it.isNull(3)) null else it.getLong(3)))
+        }
     }
-    return names
+    return rows
 }
 
 private fun ContentResolver.writeNew(uri: Uri, write: (OutputStream) -> Unit) {
@@ -48,7 +61,7 @@ private fun ContentResolver.writeNew(uri: Uri, write: (OutputStream) -> Unit) {
 }
 
 @RequiresApi(29)
-private fun ContentResolver.download(name: String, job: Job, publishing: () -> Unit, write: (OutputStream) -> Unit) {
+private fun ContentResolver.download(name: String, job: Job, publishing: () -> Unit, write: (Uri) -> Unit) {
     val values = ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, name)
         put(MediaStore.MediaColumns.MIME_TYPE, mime(name))
@@ -59,7 +72,7 @@ private fun ContentResolver.download(name: String, job: Job, publishing: () -> U
         ?: throw IOException("Downloads unavailable")
     var published = false
     try {
-        writeNew(uri, write)
+        write(uri)
         job.ensureActive()
         publishing()
         val publish = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
@@ -70,14 +83,14 @@ private fun ContentResolver.download(name: String, job: Job, publishing: () -> U
     }
 }
 
-private fun ContentResolver.restore(tree: Uri, name: String, job: Job, publishing: () -> Unit, write: (OutputStream) -> Unit) {
+private fun ContentResolver.restore(tree: Uri, name: String, job: Job, publishing: () -> Unit, write: (Uri) -> Unit) {
     val folder = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
     // Never open a destination by its final name for writing. Publish only a completed document.
     val temp = DocumentsContract.createDocument(this, folder, "application/octet-stream",
         "homecloud-${UUID.randomUUID()}.part") ?: throw IOException("Cannot create temporary file")
     var published = false
     try {
-        writeNew(temp, write)
+        write(temp)
         job.ensureActive()
         publishing()
         DocumentsContract.renameDocument(this, temp, name)
@@ -186,7 +199,10 @@ internal class Restore(private val app: CloudApp, private val scope: CoroutineSc
 
     fun stop() { task?.cancel() }
 
+    private var comparison: Job? = null
+
     fun dismiss() {
+        comparison?.cancel()
         result = null
         retry = null
         target = null
@@ -219,6 +235,13 @@ internal class Restore(private val app: CloudApp, private val scope: CoroutineSc
         android.os.StatFs(Environment.getExternalStorageDirectory().absolutePath).availableBytes
     }.getOrNull()
 
+    fun keepBoth(name: String) {
+        val current = target ?: return
+        val kept = current.plan.renamed.keys
+        val next = if (name in kept) kept - name else kept + name
+        target = current.copy(plan = current.review.plan(current.plan.files, current.plan.free, next))
+    }
+
     fun prepare(tree: Uri?) {
         val request = pending ?: return
         if (preparing || progress != null || tree == null && Build.VERSION.SDK_INT < 29) return
@@ -226,13 +249,21 @@ internal class Restore(private val app: CloudApp, private val scope: CoroutineSc
         if (selected.isEmpty()) return
         preparing = true
         warning = null
-        scope.launch {
+        comparison = scope.launch {
             try {
                 val checked = withContext(Dispatchers.IO) {
                     val label = if (tree == null) "Downloads/HomeCloud" else
                         DocumentsContract.getTreeDocumentId(tree).substringAfter(':').ifBlank { "chosen folder" }
-                    val plan = planRestore(selected, tree?.let { app.contentResolver.names(it) }, freeSpace(tree))
-                    RestoreTarget(request, tree, plan, label)
+                    val job = coroutineContext.job
+                    val resolver = app.contentResolver
+                    val review = reviewConflicts(selected, resolver.localFiles(tree)) { file, local ->
+                        job.ensureActive()
+                        request.client.compare(request.destination, file, local, job) {
+                            resolver.openInputStream(Uri.parse(local.uri))
+                        }
+                    }
+                    val plan = review.plan(selected, freeSpace(tree), emptySet())
+                    RestoreTarget(request, tree, plan, label, review)
                 }
                 if (pending === request) target = checked
             } catch (e: CancellationException) { throw e }
@@ -267,12 +298,13 @@ internal class Restore(private val app: CloudApp, private val scope: CoroutineSc
             var recheck = false
             try {
                 withContext(Dispatchers.IO) {
-                    val fresh = planRestore(plan.files, tree?.let { resolver.names(it) }, freeSpace(tree))
-                    if (fresh.skips != plan.skips || fresh.insufficient) {
+                    val local = resolver.localFiles(tree).groupBy { it.name.lowercase() }
+                    val changed = checked.review.snapshot.any { (key, prior) -> local[key].orEmpty() != prior } ||
+                        plan.files.any { it.name !in plan.skips && (plan.renamed[it.name] ?: it.name).lowercase() in local }
+                    if (changed || plan.copy(free = freeSpace(tree)).insufficient) {
                         recheck = true
                         pending = request
-                        target = checked.copy(plan = fresh)
-                        warning = "The destination changed. Review the updated selection."
+                        warning = "The destination changed. Choose it again to refresh the checks."
                         return@withContext
                     }
                     val marks = try {
@@ -295,8 +327,15 @@ internal class Restore(private val app: CloudApp, private val scope: CoroutineSc
                             }
                         }
                         val publishing = { marks.beforePublish(file.name) }
-                        if (tree != null) resolver.restore(tree, file.name, job, publishing, copy)
-                        else if (Build.VERSION.SDK_INT >= 29) resolver.download(file.name, job, publishing, copy)
+                        val name = plan.renamed[file.name] ?: file.name
+                        val save: (Uri) -> Unit = { uri ->
+                            checkedCopy(file, job, { writer -> resolver.writeNew(uri, writer) },
+                                { resolver.openInputStream(uri) }, copy) {
+                                progress = Progress("Verifying • ${file.name}", index, count, done + received, total)
+                            }
+                        }
+                        if (tree != null) resolver.restore(tree, name, job, publishing, save)
+                        else if (Build.VERSION.SDK_INT >= 29) resolver.download(name, job, publishing, save)
                         else throw IOException("Choose a phone folder.")
                         marks.saved(file.name)
                     }
@@ -315,7 +354,7 @@ internal class Restore(private val app: CloudApp, private val scope: CoroutineSc
                     if (!recheck) {
                         withContext(NonCancellable) { loadQueue() }
                         val left = batch.retry
-                        val text = "$action • $outcome\n${batch.saved} saved • ${plan.skips.size} skipped • ${batch.failed} failed • ${left.size - batch.failed} remaining\n${checked.label}" +
+                        val text = "$action • $outcome\n${batch.saved} verified and saved • ${plan.identical.size} identical skipped\n${plan.skips.size - plan.identical.size} conflicts skipped • ${batch.failed} failed • ${left.size - batch.failed} remaining\n${checked.label}" +
                             if (retries > 0) "\n$retries automatic retries" else ""
                         val history = TransferHistory(action)
                         history.restoreResults(batch.details())

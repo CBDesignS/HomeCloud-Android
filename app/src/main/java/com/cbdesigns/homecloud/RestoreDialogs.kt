@@ -60,11 +60,12 @@ internal fun RestoreDialogs(state: Restore) {
                         Note("${size(checked.required)} to save • $free")
                         if (checked.insufficient) Text("Not enough space. Go back and select fewer files or choose another folder.",
                             color = MaterialTheme.colorScheme.error)
-                        if (target.tree == null) Note("Android can number extra copies when a name already exists.")
-                        else Note("${checked.skips.size} names already present or repeated will be skipped. Contents are not compared. Restored files may be backed up again by your rules.")
+                        Note("New files are checked before saving. Identical copies are skipped.")
+                        if (target.tree == null) Note("Android may hide other apps’ downloads and number extra copies.")
+                        else Note("Restored files may be backed up again by your rules.")
                     }
                     state.warning?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    key(target) {
+                    key(target?.review) {
                         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
                             if (target == null && recovery != null) {
                                 if (recovery.missing.isNotEmpty()) {
@@ -90,10 +91,25 @@ internal fun RestoreDialogs(state: Restore) {
                                         if (recovery?.uncertain?.contains(file.name) == true)
                                             Text("Possibly saved • Check phone", color = MaterialTheme.colorScheme.error)
                                         Note(size(file.size) + when {
-                                            skip -> " • Skip existing name"
+                                            file.name in (plan?.identical ?: emptySet()) -> " • Identical • Skip"
+                                            target?.review?.matches?.get(file.name) == Match.DIFFERENT -> " • Different contents"
+                                            skip || plan?.renamed?.containsKey(file.name) == true -> " • Cannot confirm a match"
                                             target != null -> " • Save"
                                             else -> ""
                                         })
+                                        if (target != null && file.name in target.review.alternatives) {
+                                            val keep = !skip
+                                            Row(Modifier.fillMaxWidth().toggleable(keep, role = Role.Checkbox) {
+                                                state.keepBoth(file.name)
+                                            }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                Checkbox(keep, null)
+                                                Text("Keep both as " + target.review.alternatives.getValue(file.name),
+                                                    Modifier.padding(start = 8.dp))
+                                            }
+                                            if (!keep) Note("Conflict • Will skip")
+                                        } else if (skip && file.name !in target!!.plan.identical) {
+                                            Note("Skip • Choose another folder to save this long filename.")
+                                        }
                                     }
                                 }
                                 DividerLine()
@@ -102,7 +118,7 @@ internal fun RestoreDialogs(state: Restore) {
                     }
                     if (state.preparing) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
-                        Note("Checking destination and available space…")
+                        Note("Checking available space and comparing existing copies…")
                     } else if (target == null) {
                         if (Build.VERSION.SDK_INT >= 29) {
                             Button({ state.prepare(null) }, Modifier.fillMaxWidth(), enabled = selected > 0) {

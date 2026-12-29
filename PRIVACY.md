@@ -1,6 +1,6 @@
 # HomeCloud privacy notice
 
-This describes Android 0.2.9 and its companion NAS service. Your NAS administrator controls the storage, access and retention of the files you send.
+This describes Android 0.2.10 and its companion NAS service. Your NAS administrator controls the storage, access and retention of the files you send.
 
 ## Data on your phone
 
@@ -11,6 +11,8 @@ The camera reads a device invitation on the phone. The app stores the connection
 Android's folder picker grants access to folders you select. Network status, scheduled work, wake locks, boot events, foreground services and optional notifications support background backups. You can turn off automatic backups and notification categories in Settings. Copies you download or restore are ordinary files outside app storage.
 
 ## Data sent to your NAS
+
+When reviewing a restore, HomeCloud may send the selected NAS filename, destination ID, size and SHA-256 of a matching phone file to your paired NAS. This comparison does not upload the phone file. Verification of newly downloaded bytes happens locally.
 
 Connecting contacts the paired NAS over HTTPS using the certificate fingerprint from the invitation. Protect the QR as a temporary credential. The NAS receives device and rule identifiers, contact times, backup checkpoints, filenames, sizes, modification times and uploaded originals including embedded metadata such as photo locations. The server also handles requests for listings, previews and downloads. Administrators and other authorised clients may have access to the same folders.
 
