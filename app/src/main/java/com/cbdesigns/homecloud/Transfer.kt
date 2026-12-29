@@ -123,12 +123,14 @@ private fun encode(value: String) = URLEncoder.encode(value, "UTF-8")
 internal fun transfer(open: (Source) -> java.io.InputStream?, server: JSONObject, plans: List<Plan>, job: Job,
     onRetry: (Int) -> Unit = {},
     repairs: Map<String, String>? = null,
+    history: TransferHistory? = null,
     progress: (String, Int, Long, Counts) -> Unit): Counts {
     var totals = Counts()
     var done = 0
     var sent = 0L
     val buffer = ByteArray(128 * 1024)
     for (plan in plans) {
+        history?.start(plan.rule)
         var offset = 0
         var checkpoint = plan.previous
         do {
@@ -145,6 +147,7 @@ internal fun transfer(open: (Source) -> java.io.InputStream?, server: JSONObject
             val rows = JSONArray()
             for (file in part) {
                 job.ensureActive()
+                history?.checking(plan.rule, file)
                 progress("Verifying ${file.name}", done, sent, totals)
                 val hash = open(file)?.use { checksum(file, it, job, buffer) }
                     ?: throw PairProblem("Cannot open ${file.name}.")
@@ -153,7 +156,8 @@ internal fun transfer(open: (Source) -> java.io.InputStream?, server: JSONObject
                 rows.put(JSONObject().put("name", file.name).put("size", file.size)
                     .put("modified_ms", file.modified).put("sha256", hash))
             }
-            var conflicts = 0
+            history?.checking(plan.rule, null)
+            var conflictNames = emptySet<String>()
             val batchStart = done
             val uploadedNames = mutableSetOf<String>()
             var confirming = false
@@ -164,23 +168,27 @@ internal fun transfer(open: (Source) -> java.io.InputStream?, server: JSONObject
                     val device = request(server, "device")
                     check(device.getString("device_id") == server.getString("device_id"))
                     val saved = device.getJSONObject("rules").optLong(plan.rule.id, 0)
-                    if (saved == through) return@retryIo Counts(uploadedNames.size, part.size - uploadedNames.size, conflicts)
+                    if (saved == through) return@retryIo Counts(uploadedNames.size, part.size - uploadedNames.size, conflictNames.size)
                     if (saved > through) throw PairProblem("Backup history changed. Review this rule again.")
                 }
                 confirming = false
                 done = batchStart
+                history?.checking(plan.rule, null)
                 progress("Checking ${plan.rule.name}", done, sent, totals)
                 val batch = request(server, if (repairs == null) "files/check" else "files/repair", JSONObject().put("rule_id", plan.rule.id)
                     .put("destination_id", plan.rule.destination).put("through_ms", through).put("files", rows)
                     .put("integrity", "sha256"))
                 if (batch.optString("integrity") != "sha256")
                     throw PairProblem("Update HomeCloud Docker for verified backups. No files in this batch were confirmed.")
-                conflicts = batch.getJSONArray("conflicts").length()
-                check(conflicts in 0..part.size)
+                val conflicts = batch.getJSONArray("conflicts")
+                check(conflicts.length() <= part.size)
+                conflictNames = List(conflicts.length()) { conflicts.getString(it) }.toSet()
+                check(conflictNames.size == conflicts.length() && part.count { it.name in conflictNames } == conflictNames.size)
                 val key = batch.getString("batch_id")
                 val statuses = batch.getJSONObject("files")
                 for (file in part) {
                     job.ensureActive()
+                    history?.checking(plan.rule, file)
                     when (statuses.getString(file.name)) {
                         "exists" -> Unit
                         "upload" -> {
@@ -214,6 +222,7 @@ internal fun transfer(open: (Source) -> java.io.InputStream?, server: JSONObject
                     done++
                 }
                 job.ensureActive()
+                history?.checking(plan.rule, null)
                 progress("Confirming ${plan.rule.name}", done, sent, totals)
                 confirming = true
                 val confirmation = request(server, "backup/complete", JSONObject().put("batch_id", key))
@@ -222,12 +231,14 @@ internal fun transfer(open: (Source) -> java.io.InputStream?, server: JSONObject
                 val skipped = confirmation.getInt("skipped")
                 check(confirmation.getLong("through_ms") == through && uploaded + skipped == part.size)
                 check(uploaded in 0..part.size && skipped in 0..part.size && uploaded <= uploadedNames.size)
-                Counts(uploadedNames.size, part.size - uploadedNames.size, conflicts)
+                Counts(uploadedNames.size, part.size - uploadedNames.size, conflictNames.size)
             }
+            history?.confirm(plan.rule, part, uploadedNames, conflictNames)
             totals = Counts(totals.uploaded + counts.uploaded, totals.skipped + counts.skipped, totals.conflicts + counts.conflicts)
             checkpoint = through
             offset = end
         } while (offset < plan.files.size)
+        history?.finishRule()
     }
     return totals
 }

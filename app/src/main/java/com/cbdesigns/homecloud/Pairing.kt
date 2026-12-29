@@ -53,7 +53,7 @@ class Pairing(app: Application) : AndroidViewModel(app) {
     fun retryManual() {
         val selection = rules.items.filter { it.id in manual.retryIds }
         if (!busy && !cloud.restoring && folders != null && selection.size == manual.retryIds.size)
-            server?.let { manual.begin(viewModelScope, it, selection) }
+            server?.let { manual.begin(viewModelScope, it, selection, isRetry = true) }
     }
     internal fun browser() = LibraryClient(checkNotNull(server))
     var pending by mutableStateOf<JSONObject?>(null)

@@ -40,26 +40,39 @@ class Manual(private val app: Application, private val prefs: SharedPreferences)
         retryIds = ids
         prefs.edit().putStringSet("retryRules", ids).apply()
     }
-    var log by mutableStateOf(JSONArray(prefs.getString("activity", "[]")!!).let { a ->
-        List(a.length()) { a.getString(it) }
-    })
+    internal val directory = java.io.File(app.noBackupFilesDir, "transfer-history")
+    internal var log by mutableStateOf(readActivity(prefs.getString("activity", "[]")!!))
+        private set
 
     fun reset() {
         rememberRetry(emptySet())
         last = null
+        deleteDetails(directory, log)
         log = emptyList()
         message = ""
     }
 
-    internal fun trimActivity(keep: Int) {
-        log = retainedActivity(log, keep)
-        prefs.edit().putString("activity", JSONArray(log).toString()).apply()
+    private fun persist(entries: List<ActivityRecord>): SharedPreferences.Editor {
+        deleteDetails(directory, log.filterNot { it in entries })
+        log = entries
+        return prefs.edit().putString("activity", JSONArray(entries.map { it.json() }).toString())
     }
 
-    internal fun record(text: String, success: Boolean = false, showOnHome: Boolean = true) {
+    internal fun trimActivity(keep: Int) {
+        persist(retainedActivity(log, keep)).apply()
+    }
+
+    internal suspend fun recordRun(history: TransferHistory, text: String, success: Boolean = false,
+        showOnHome: Boolean = true) = withContext(NonCancellable) {
+        val detail = withContext(Dispatchers.IO) { history.snapshot(directory) }
+        record(text, success, showOnHome, detail)
+    }
+
+    internal fun record(text: String, success: Boolean = false, showOnHome: Boolean = true,
+        detail: ActivityRecord = ActivityRecord("")) {
         val time = LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMM yyyy • HH:mm"))
-        log = (listOf("$time\n$text") + log).take(ACTIVITY_LIMIT)
-        val edit = prefs.edit().putString("activity", JSONArray(log).toString())
+        val entry = detail.copy(text = "$time\n$text", at = System.currentTimeMillis())
+        val edit = persist((listOf(entry) + log).take(ACTIVITY_LIMIT))
         if (success) {
             last = time
             edit.putString("lastSuccess", time)
@@ -76,7 +89,7 @@ class Manual(private val app: Application, private val prefs: SharedPreferences)
     }
 
     var automatic by mutableStateOf(false)
-    fun begin(scope: CoroutineScope, server: JSONObject, rules: List<Rule>) {
+    fun begin(scope: CoroutineScope, server: JSONObject, rules: List<Rule>, isRetry: Boolean = false) {
         if (running || rules.isEmpty()) return
         running = true
         fraction = 0f
@@ -84,6 +97,7 @@ class Manual(private val app: Application, private val prefs: SharedPreferences)
         task = scope.launch {
             val job = coroutineContext.job
             val resolver = app.contentResolver
+            val history = TransferHistory(if (isRetry) "Manual retry" else "Manual")
             var started = false
             val requested = rules.map { it.id }.toSet()
             var retries = 0
@@ -97,7 +111,8 @@ class Manual(private val app: Application, private val prefs: SharedPreferences)
                 val label = rules.singleOrNull()?.name ?: "All rules"
                 if (count == 0) {
                     rememberRetry(retryIds - requested)
-                    record("$label • Up to date • No new files found", true)
+                    plans.forEach { history.start(it.rule) }
+                    recordRun(history, "$label • Up to date • No new files found", true)
                     return@launch
                 }
                 val bytes = plans.sumOf { p -> p.files.sumOf { it.size } }
@@ -112,7 +127,7 @@ class Manual(private val app: Application, private val prefs: SharedPreferences)
                 var bytesSent = 0L
                 val start = System.nanoTime()
                 val results = withContext(Dispatchers.IO) {
-                    transfer({ app.openBackupSource(it) }, server, plans, job, retry) { title, done, sent, confirmed ->
+                    transfer({ app.openBackupSource(it) }, server, plans, job, retry, history = history) { title, done, sent, confirmed ->
                         bytesSent = sent
                         val speed = (sent * 1e9 / (System.nanoTime() - start).coerceAtLeast(1)).toLong()
                         fraction = done.toFloat() / count.coerceAtLeast(1)
@@ -122,15 +137,19 @@ class Manual(private val app: Application, private val prefs: SharedPreferences)
                 }
                 val stats = transferStats(app, bytesSent, (System.nanoTime() - start) / 1_000_000, retries)
                 rememberRetry(emptySet())
-                record("$label • ${results.uploaded} uploaded • ${results.skipped} identical • ${results.conflicts} conflicts kept separately • $stats", true)
+                recordRun(history, "$label • ${results.uploaded} uploaded • ${results.skipped} identical • ${results.conflicts} conflicts kept separately • $stats", true)
             } catch (e: Exception) {
                 if (!job.isActive || e is CancellationException) {
-                    if (started) record("Backup stopped. Confirmed batches are saved. Run again to resume.")
+                    if (started) {
+                        history.interrupted("Stopped before confirmation.")
+                        recordRun(history, "Backup stopped. Confirmed batches are saved. Run again to resume.")
+                    }
                     else message = ""
                 } else {
                     rememberRetry(requested)
                     val reason = failureReason(e)
-                    record("Backup incomplete • $reason")
+                    history.interrupted(reason)
+                    recordRun(history, "Backup incomplete • $reason")
                 }
             } finally {
                 approval = null
@@ -189,7 +208,6 @@ fun ActivityList(manual: Manual) {
         Panel { Item(Mark.Activity, "No activity yet", "Backup results will appear here.") }
         return
     }
-    Note("Showing ${if (expanded) entries.size else minOf(entries.size, recent)} of ${entries.size} • Up to $ACTIVITY_LIMIT entries saved on this phone")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         if (entries.size > recent) TextButton({ expanded = !expanded }) {
             Text(if (expanded) "Show latest $recent" else "Show all")
@@ -197,16 +215,11 @@ fun ActivityList(manual: Manual) {
         TextButton({ keep = recent }, enabled = entries.size > recent) { Text("Clear older") }
         TextButton({ keep = 0 }) { Text("Clear all") }
     }
-    Panel {
-        (if (expanded) entries else entries.take(recent)).forEachIndexed { index, entry ->
-            if (index > 0) DividerLine()
-            Item(Mark.Activity, entry.substringBefore('\n'), entry.substringAfter('\n'))
-        }
-    }
+    ActivityPanel(manual, expanded)
     if (keep >= 0) AlertDialog(
         onDismissRequest = { keep = -1 },
         title = { Text(if (keep == 0) "Clear all activity?" else "Keep only the latest $recent entries?") },
-        text = { Text("This permanently clears log entries on this phone. Files, rules, backup progress and the last successful backup stay in place.") },
+        text = { Text("This clears entries and filename details across all rules on this phone, including entries hidden by filters. Files, rules, backup progress and the last successful backup stay in place.") },
         confirmButton = { TextButton({
             manual.trimActivity(keep)
             keep = -1

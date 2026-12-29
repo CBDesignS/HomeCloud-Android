@@ -85,6 +85,7 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             inputData.getBoolean("explicitRetry", false) -> "Retry"
             else -> "Scheduled"
         }
+        val history = TransferHistory(trigger)
         val metrics = app.prefs
         metrics.edit().putLong("checksStarted", metrics.getLong("checksStarted", 0L) + 1)
             .putString("lastTrigger", trigger).apply()
@@ -121,13 +122,14 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                     reached = true
                     val resolver = app.contentResolver
                     for (rule in rules) {
+                        history.start(rule)
                         job.ensureActive()
                         if (schedule.network() != network) throw IOException("Wi-Fi changed")
                         try {
                             val plan = withContext(io) {
                                 context.plan(rule) { target, previous -> scan(resolver, target, previous, job) }
                             }
-                            if (plan.files.isEmpty()) continue
+                            if (plan.files.isEmpty()) { history.finishRule(); continue }
                             remainingFiles -= plan.files.size
                             for (file in plan.files) {
                                 if (remainingBytes < 0) break
@@ -154,7 +156,7 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                             val before = sent
                             suspend fun sendPlan() = withContext(io) {
                                 val transferJob = currentCoroutineContext().job
-                                transfer({ app.openBackupSource(it) }, server, listOf(plan), transferJob, retry) { title, done, bytes, _ ->
+                                transfer({ app.openBackupSource(it) }, server, listOf(plan), transferJob, retry, history = history) { title, done, bytes, _ ->
                                     sent = before + bytes
                                     manual.message = "Automatic • ${rule.name}\n$title\n$done of ${plan.files.size} checked"
                                     manual.fraction = done.toFloat() / plan.files.size
@@ -180,6 +182,7 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                                 is PairProblem -> issue = "${rule.name} • ${e.detail}"
                                 else -> throw e
                             }
+                            history.interrupted(failureReason(e))
                             failed++
                         }
                     }
@@ -194,23 +197,24 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             if (issue != null) {
                 val text = "$failed rule(s) incomplete • $summary • $issue"
                 schedule.report(text)
-                manual.record("Automatic • $text")
+                manual.recordRun(history, "Automatic • $text")
                 if (options.errors) notify(OUTCOME, "Check the Activity Log for incomplete rules.", true)
             } else if (uploaded + skipped > 0) {
                 schedule.report(summary, if (conflicts > 0) "conflict" else "ok")
-                manual.record(if (mediaWork) "Media change • $summary" else "Automatic • $summary", true)
+                manual.recordRun(history, "$trigger • $summary", true)
                 if (options.successes) notify(OUTCOME, summary)
             } else {
                 schedule.report("Up to date • No new files found" + if (retries > 0) " • $retries retries" else "", "ok")
-                if (retries > 0) manual.record("Automatic • Connection recovered after $retries retries", showOnHome = false)
+                if (retries > 0) manual.recordRun(history, "Automatic • Connection recovered after $retries retries", showOnHome = false)
                 manual.message = ""
             }
             // KEEP may have coalesced another change while this scan was running.
             if (mediaWork && issue == null && schedule.media.pending != 0L) Result.retry() else Result.success()
         } catch (e: CancellationException) {
             if (!currentCoroutineContext().isActive) throw e
+            history.interrupted("Stopped before confirmation.")
             schedule.report("Stopped")
-            manual.record("Automatic backup stopped. Confirmed batches are saved.")
+            manual.recordRun(history, "Automatic backup stopped. Confirmed batches are saved.")
             Result.success()
         } catch (e: Exception) {
             if (!mediaWork) schedule.checked(network, false)
@@ -226,8 +230,9 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             }
             schedule.report(if (retryLater) "$text • Retry queued" else text,
                 when { waiting -> "nas"; retryLater -> "retry"; else -> "attention" })
+            history.interrupted(text)
             if (!waiting) {
-                manual.record("Automatic backup incomplete • $text")
+                manual.recordRun(history, "Automatic backup incomplete • $text")
                 if (options.errors && !retryLater) notify(OUTCOME, text, true)
             } else manual.message = ""
             if (retryLater) Result.retry() else Result.success()
