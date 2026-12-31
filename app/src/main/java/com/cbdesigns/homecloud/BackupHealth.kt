@@ -164,7 +164,7 @@ internal fun HealthDialog(health: BackupHealth) {
                         Text(if (health.paused) "Resume" else "Pause after batch")
                     }
                 } else if (confirm) {
-                    Text("Upload $fixes missing or different files from this phone? Conflicts keep both copies. Blocked names need manual review. Backup history stays unchanged.")
+                    Text("Upload $fixes missing or different files from this phone? Conflicts keep both copies. Check blocked names and the NAS recycle bin before repair. Backup history stays unchanged.")
                     Button({ confirm = false; health.run(true, repair = true) }, Modifier.fillMaxWidth()) { Text("Confirm repair") }
                     TextButton({ confirm = false }) { Text("Cancel") }
                 } else {

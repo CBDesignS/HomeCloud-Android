@@ -1,16 +1,21 @@
-# HomeCloud Android v0.2.15 · Build 39
+# HomeCloud Android v0.2.16 · Build 40
 
-## Device and storage management
+## Safe NAS file management
 
-On Home, tap **Refresh folders and storage** to see available drive space and uploads from this pairing for each authorised NAS folder. The warning appears at 10% free or less. Folders on the same drive share that space. Docker v0.2.15 provides these details. Older servers still support normal backups without the new figures.
+1. Update both HomeCloud apps to v0.2.16. In the NAS dashboard, open **Devices**, expand a phone and grant **Move to bin and restore** only for the NAS folder you want. Save permissions. Permanent deletion is a separate permission and requires bin access. Both default to off.
+2. On Android, refresh folders and storage. Open a NAS folder, choose **Select**, pick one disposable file and tap **Move NAS file to bin**. You can also use the preview. Check the path before confirming. The phone copy is unchanged. Deleting a phone file never removes the NAS copy.
+3. Open **Recycle bin** for that destination. **Restore** puts the file back in its original NAS folder. If another file has taken its place, resolve the conflict on the NAS first. HomeCloud never overwrites it.
+4. With permanent deletion enabled, choose **Delete forever** and type **DELETE**. This cannot be undone in HomeCloud.
 
-If the NAS administrator pauses access, keep your pairing. Ask them to select **Devices → Resume access**, then refresh Home. A paused device cannot make new transfers.
+Permissions apply to all files in the authorised area, including other devices’ files. Subfolder grants and separately mapped folders still apply. Start with Mobile Files. The NAS activity log records the device and file operation.
 
-Upload totals start with the first new upload recorded by Docker v0.2.15. They count successfully published files per pairing and destination, including files later moved or deleted. Older files cannot be attributed reliably to a phone. Skipped files add nothing to the totals.
+**Retention and storage.** Storage Settings defaults to 30 days. Choose 1–365 days for new removals. Opening the bin triggers cleanup of up to ten expired entries per visit. Without a visit, expired files can remain on disk. The bin occupies drive space until cleanup or permanent deletion. Checking a large video can take time.
+
+**Backup protection.** HomeCloud records a checksum and path. Matching verified backups skip that file, even after expiry or permanent deletion. Different content at the same path can still back up. While the file is in the bin, use Restore. After permanent deletion, a deliberate full verification and repair can put the phone original back. Older clients may stop a batch containing a protected file until upgraded.
 
 ## Install or update
 
-Download **HomeCloud-Android-0.2.15.apk** and its **.sha256** file from this release. Compare the SHA-256 checksum before opening the APK. The existing HomeCloud signer is retained. Install build 39 over earlier versions without uninstalling it to preserve your pairing and rules.
+Download **HomeCloud-Android-0.2.16.apk** and its **.sha256** file from this release. Compare the SHA-256 checksum before opening the APK. The existing HomeCloud signer is retained. Install build 40 over earlier versions without uninstalling it to preserve your pairing and rules.
 
 For a new installation, scan a device invitation from **Devices**. On Android 10 or later, open **Settings → Allow original media**. Android may hide GPS tags until permission is granted. People with access to NAS copies can see embedded locations. If original access is unavailable, the affected media backup pauses. Test a small folder and a restore first.
 
