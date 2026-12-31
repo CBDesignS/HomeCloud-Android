@@ -2,7 +2,7 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**HomeCloud v0.2.11 · Public Beta · Android 8 or later · Build 35**
+**HomeCloud v0.2.12 · Public Beta · Android 8 or later · Build 36**
 
 [What changed and known limits](RELEASE_NOTES.md) · [Report a security concern](SECURITY.md) · [Third-party notices](app/src/main/assets/THIRD_PARTY_NOTICES.txt)
 
@@ -102,7 +102,14 @@ The rule filter uses the saved backup rule identity. Changing a rule's scope sta
 
 ### Browse files
 
-Tap a destination on Home to see the count and combined size of files directly inside it. Tap a folder to open it. Back returns to its parent. Search, selection and totals cover the open folder. Browse in **Grid** or **List**, pull down to refresh or **Load more** after 100 files. **Previous** and **Next** move between loaded photos and videos in the current order. Other files show details. Browsing is read-only.
+Tap a destination on Home to see the count and combined size of files directly inside it. Tap a folder to open it. Back returns to its parent. Tap a name in the path above the listing to jump to an ancestor. Search and totals default to the open folder. Browse in **Grid** or **List**, pull down to refresh or **Load more** after 100 files. **Previous** and **Next** move between loaded photos and videos in the current order. Other files show details. Browsing is read-only.
+
+**Folder info** shows the current path, file count, combined file sizes and subfolder count before filters. These sizes describe file contents. The volume bar describes the entire filesystem.
+
+- Open **Search & sort → Include subfolders** to search within the current location and its authorised children. This reads names and metadata without downloading originals. The combined totals appear under **Folder info**. Select a result to preview it, or tap **Open folder** in the preview to select multiple files from that one folder. Separately mapped destinations such as Camera Roll must be opened independently.
+- Choose **Media timeline** for photos and videos grouped by modification month in the phone’s time zone, newest first. You can combine the timeline with a filename search and subfolders. Modification dates may differ from capture dates.
+- Tap **Details** on a preview for the path, byte size and last modification. Supported photos can show resolution, date taken, camera, lens and exposure settings. Video details depend on the Android decoder. A missing tag is omitted.
+- Recursive listings and photo details need Docker v0.2.12. For very large trees, open a smaller folder if the listing exceeds 25,000 files, 5,000 folders or the phone’s metadata limit. Ordinary browsing remains paginated.
 
 Open **Search & sort** to match part of a filename, filter by type or order by date, name or size. Applying a search, filter or alternative order reads directory metadata across all pages. The browser reuses these entries until you refresh or close the folder. Thumbnails load as you browse. **Reset** restores the newest-first view. **Possible copies** groups HomeCloud conflict names with their originals and highlights similar numbered names of equal size. This is a review aid. Files can have different contents or metadata. Nothing is automatically deleted.
 
@@ -309,8 +316,9 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 | 0.2.9 | Recover unfinished restores after an app restart. Review remaining files, recheck destination space and flag changed originals before retrying. |
 | 0.2.10 | Verify restored copies before publication, skip identical files and offer Keep both for conflicts |
 | 0.2.11 | NAS folder selection and creation, opt-in subfolders, per-device permissions, folder navigation and relative paths for backup, verification and restore |
+| 0.2.12 | Read-only folder breadcrumbs, folder totals, recursive search, media timeline, details and thumbnail caching |
 
-Remote access and advanced media management are future features.
+Remote access is a future feature.
 
 ### Find a server on Wi-Fi
 
