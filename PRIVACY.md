@@ -1,6 +1,6 @@
 # HomeCloud privacy notice
 
-This describes Android 0.2.11 and its companion NAS service. Your NAS administrator controls the storage, access and retention of the files you send.
+This describes Android 0.2.12 and its companion NAS service. Your NAS administrator controls the storage, access and retention of the files you send.
 
 ## Data on your phone
 
@@ -11,6 +11,8 @@ The camera reads a device invitation on the phone. The app stores the connection
 Android's folder picker grants access to folders you select. Network status, scheduled work, wake locks, boot events, foreground services and optional notifications support background backups. You can turn off automatic backups and notification categories in Settings. Copies you download or restore are ordinary files outside app storage.
 
 ## Data sent to your NAS
+
+Recursive browsing requests the authorised directory listing from the NAS. Filename matching runs on the phone. Opening photo details requests selected metadata, including camera and capture information when available. The details endpoint excludes GPS and device serial numbers. Originals can still contain location information. The phone and server cache thumbnails in memory only.
 
 Folder browsing sends the destination ID and relative folder path to the paired NAS. Creating a folder also sends its name and creates it immediately. Backup rules store the chosen NAS path on your phone. HomeCloud does not ask for Samba credentials. With **Include subfolders** enabled, file names include folder names relative to the selected source. These paths can appear in transfer history and recovery records. The NAS administrator grants access to subfolders separately for each phone and destination. That permission allows the phone to read existing files below that destination, including files from other phones.
 

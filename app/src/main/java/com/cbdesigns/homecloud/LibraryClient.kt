@@ -14,8 +14,9 @@ import java.net.URLEncoder
 
 internal data class Entry(val name: String, val kind: String, val size: Long, val modified: Long,
     val version: String, val query: String)
-internal data class Page(val files: List<Entry>, val total: Int, val bytes: Long, val volume: Volume? = null, val folders: List<String> = emptyList())
-private fun encoded(s: String) = URLEncoder.encode(s, "UTF-8")
+internal data class Page(val files: List<Entry>, val total: Int, val bytes: Long, val volume: Volume? = null, val folders: List<String> = emptyList(),
+    val nestedCount: Int? = null)
+internal fun encoded(s: String) = URLEncoder.encode(s, "UTF-8")
 
 internal class LibraryClient(private val server: JSONObject) {
     val recoveryOwner: String get() = server.getString("sha256") + "/" + server.getString("device_id")
@@ -48,6 +49,23 @@ internal class LibraryClient(private val server: JSONObject) {
     }
 
     fun page(id: String, order: String, offset: Int, folder: String = "") = readPage(server, id, order, offset, folder)
+
+    fun index(id: String, folder: String, job: kotlinx.coroutines.Job): Page =
+        readMediaIndex(server, id, folder, job)
+
+    fun metadata(file: Entry): List<Pair<String, String>> = when (file.kind) {
+        "image" -> photoDetails(request(server, "files/details?" + file.query))
+        "video" -> {
+            val reader = MediaMetadataRetriever()
+            try {
+                video(file).use { source ->
+                    reader.setDataSource(source)
+                    videoDetails { reader.extractMetadata(it) }
+                }
+            } finally { reader.release() }
+        }
+        else -> emptyList()
+    }
 
     fun video(file: Entry): MediaDataSource = object : MediaDataSource() {
         private var start = -1L
@@ -84,7 +102,10 @@ internal class LibraryClient(private val server: JSONObject) {
         onRetry: (Int) -> Unit = {}, progress: (Long) -> Unit) =
         downloadOriginal(server, file, output, job, onRetry, progress)
 
+    fun cached(file: Entry): Bitmap? = cache.get(file.query)
+
     suspend fun image(file: Entry, large: Boolean): Bitmap? = workers.withPermit {
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
         if (!large) cache.get(file.query)?.let { return@withPermit it }
         val bitmap = if (file.kind == "video") {
             val reader = MediaMetadataRetriever()

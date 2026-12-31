@@ -1,15 +1,16 @@
-# HomeCloud v0.2.11 — Public Beta
+# HomeCloud v0.2.12 — Public Beta
 
-## Changes since v0.2.10
+## Changes since v0.2.11
 
-- Choose or create a NAS folder under an authorised destination from the rule editor. A new folder is created immediately. Changing the target restarts scanning with the existing filters.
-- Enable **Include subfolders** per backup rule. Existing rules remain unchanged. Grant subfolder access in **Devices** on Docker v0.2.11 first.
-- Preserve relative paths during backup, file checks, repairs, downloads and interrupted restore recovery. Files with matching names in different albums stay separate.
-- Tap folders to browse them and use Back to go up one level. Select files from one folder at a time.
+- Tap a folder in the path to jump back. Open Folder info for counts and combined sizes.
+- In Search & sort, include authorised subfolders or show photos and videos by modification month.
+- Open Details for image dimensions, available capture information and video properties.
+- Reuse cached thumbnails and avoid unnecessary preview requests when scrolling quickly.
+- Install Docker v0.2.12 for recursive listings and photo details. The browser stays read-only. Open a result’s parent folder for multi-file restores.
 
 ## Install or update
 
-Download **HomeCloud-Android-0.2.11.apk** and its **.sha256** file from this release. Compare the SHA-256 checksum before opening the APK. The existing HomeCloud signer is retained. Install build 35 over earlier versions without uninstalling it to preserve your pairing and rules.
+Download **HomeCloud-Android-0.2.12.apk** and its **.sha256** file from this release. Compare the SHA-256 checksum before opening the APK. The existing HomeCloud signer is retained. Install build 36 over earlier versions without uninstalling it to preserve your pairing and rules.
 
 For a new installation, scan a device invitation from **Devices**. On Android 10 or later, open **Settings → Allow original media**. Android may hide GPS tags until permission is granted. People with access to NAS copies can see embedded locations. If original access is unavailable, the affected media backup pauses. Test a small folder and a restore first.
 
