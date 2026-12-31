@@ -11,7 +11,17 @@ import org.json.JSONObject
 class PairProblem(val detail: String) : Exception()
 data class NasAccess(val readable: Boolean, val writable: Boolean, val subfolders: Boolean)
 
-data class Destination(val id: String, val label: String, val access: NasAccess? = null) {
+data class FolderUsage(val free: Long?, val total: Long?, val low: Boolean,
+                       val files: Long, val uploaded: Long) {
+    fun description(format: (Long) -> String): String = listOfNotNull(
+        if (free != null && total != null && total > 0)
+            "${format(free)} free of ${format(total)}" else null,
+        if (files > 0) "This phone · $files ${if (files == 1L) "file" else "files"} uploaded (${format(uploaded)}) since v0.2.15" else null
+    ).joinToString("\n")
+}
+
+data class Destination(val id: String, val label: String, val access: NasAccess? = null,
+                       val usage: FolderUsage? = null) {
     val available get() = access == null || (access.readable && access.writable)
     val accessSummary get() = when {
         access == null -> "Browse files · permissions unknown"
@@ -163,11 +173,16 @@ fun exchange(qr: JSONObject): JSONObject {
 }
 
 fun destinations(server: JSONObject, checkAccess: Boolean = false): List<Destination> {
-    val rows = request(server, if (checkAccess) "destinations?access=1" else "destinations").getJSONArray("destinations")
+    val rows = request(server, if (checkAccess) "destinations?access=1&storage=1" else "destinations").getJSONArray("destinations")
     return List(rows.length()) {
         val row = rows.getJSONObject(it)
         Destination(row.getString("id"), row.getString("label"), row.optJSONObject("access")?.let {
             NasAccess(it.getBoolean("readable"), it.getBoolean("writable"), it.getBoolean("subfolders"))
+        }, row.optJSONObject("storage")?.let { storage ->
+            val uploads = storage.optJSONObject("uploads")
+            FolderUsage(storage.optLong("free", -1L).takeIf { it >= 0 },
+                storage.optLong("total", -1L).takeIf { it > 0 }, storage.optBoolean("low"),
+                uploads?.optLong("files") ?: 0L, uploads?.optLong("size") ?: 0L)
         })
     }
 }

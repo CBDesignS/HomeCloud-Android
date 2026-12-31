@@ -1,18 +1,16 @@
-# HomeCloud Android v0.2.14 · Build 38
+# HomeCloud Android v0.2.15 · Build 39
 
-## Guided setup
+## Device and storage management
 
-1. Open the NAS setup link or enter the temporary setup code.
-2. Name the server and create the HomeCloud administrator login.
-3. Select **Set up storage**. On an existing server, open **Storage Settings → Open setup guide**. Browse mounted NAS folders, name each one and check permissions and free space. Save to continue.
-4. In **Devices**, select the folders for this phone. Grant subfolder access if needed. Generate the pairing QR and scan it from HomeCloud on the same network.
-5. Check each folder on the phone. Create your first rule and try a small backup and restore before enabling automatic transfers. Existing phones can refresh destinations without pairing again.
+On Home, tap **Refresh folders and storage** to see available drive space and uploads from this pairing for each authorised NAS folder. The warning appears at 10% free or less. Folders on the same drive share that space. Docker v0.2.15 provides these details. Older servers still support normal backups without the new figures.
 
-The phone asks for permission information on refresh and in diagnostics. This check writes no files. Older servers show unknown permissions and still allow browsing. Use Docker v0.2.14 for permission details. The separate transfer test writes test files.
+If the NAS administrator pauses access, keep your pairing. Ask them to select **Devices → Resume access**, then refresh Home. A paused device cannot make new transfers.
+
+Upload totals start with the first new upload recorded by Docker v0.2.15. They count successfully published files per pairing and destination, including files later moved or deleted. Older files cannot be attributed reliably to a phone. Skipped files add nothing to the totals.
 
 ## Install or update
 
-Download **HomeCloud-Android-0.2.14.apk** and its **.sha256** file from this release. Compare the SHA-256 checksum before opening the APK. The existing HomeCloud signer is retained. Install build 38 over earlier versions without uninstalling it to preserve your pairing and rules.
+Download **HomeCloud-Android-0.2.15.apk** and its **.sha256** file from this release. Compare the SHA-256 checksum before opening the APK. The existing HomeCloud signer is retained. Install build 39 over earlier versions without uninstalling it to preserve your pairing and rules.
 
 For a new installation, scan a device invitation from **Devices**. On Android 10 or later, open **Settings → Allow original media**. Android may hide GPS tags until permission is granted. People with access to NAS copies can see embedded locations. If original access is unavailable, the affected media backup pauses. Test a small folder and a restore first.
 

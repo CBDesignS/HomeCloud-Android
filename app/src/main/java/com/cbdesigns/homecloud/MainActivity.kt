@@ -299,12 +299,21 @@ private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit, goRules: () -
                 folders.forEachIndexed { i, folder ->
                     if (i > 0) DividerLine()
                     Box(Modifier.fillMaxWidth().clickable(enabled = !state.manual.running) { open(folder.id) }) {
-                        Item(Mark.Folder, folder.label, folder.accessSummary) { Glyph(Mark.Right) }
+                        val usage = folder.usage
+                        val space = usage?.description { android.text.format.Formatter.formatFileSize(context, it) }
+                        val detail = listOfNotNull(folder.accessSummary, space?.takeIf { it.isNotBlank() }).joinToString("\n")
+                        Column {
+                            if (usage?.low == true) {
+                                Text("Low NAS space · 10% or less free", color = palette.error,
+                                    modifier = Modifier.padding(start = 16.dp, top = 12.dp))
+                            }
+                            Item(Mark.Folder, folder.label, detail) { Glyph(Mark.Right) }
+                        }
                     }
                 }
             }
         }
-        OutlinedButton({ state.refresh() }, button, enabled = !state.busy && !state.manual.running) { Text("Refresh destinations") }
+        OutlinedButton({ state.refresh() }, button, enabled = !state.busy && !state.manual.running) { Text("Refresh folders and storage") }
         TextButton({ forgetting = true }, Modifier.fillMaxWidth(), enabled = !state.busy && !state.manual.running) { Text("Forget server", color = palette.error) }
     }
     if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())

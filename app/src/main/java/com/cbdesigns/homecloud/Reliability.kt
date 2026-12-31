@@ -20,6 +20,7 @@ internal fun temporary(e: Throwable): Boolean {
 }
 
 internal fun checkTemporary(status: Int) {
+    if (status == 423) throw PairProblem("Access paused. Resume this phone under Devices on the NAS, then refresh. Your pairing is saved.")
     if (status in setOf(408, 500, 502, 503, 504)) throw TemporaryResponse(status)
 }
 

@@ -2,7 +2,15 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**HomeCloud v0.2.14 · Public Beta · Android 8 or later · Build 38**
+**HomeCloud v0.2.15 · Public Beta · Android 8 or later · Build 39**
+
+## Device and storage management
+
+On Home, tap **Refresh folders and storage** to see available drive space and uploads from this pairing for each authorised NAS folder. The warning appears at 10% free or less. Folders on the same drive share that space. Docker v0.2.15 provides these details. Older servers still support normal backups without the new figures.
+
+If the NAS administrator pauses access, keep your pairing. Ask them to select **Devices → Resume access**, then refresh Home. A paused device cannot make new transfers.
+
+Upload totals start with the first new upload recorded by Docker v0.2.15. They count successfully published files per pairing and destination, including files later moved or deleted. Older files cannot be attributed reliably to a phone. Skipped files add nothing to the totals.
 
 ## Guided setup
 
@@ -125,7 +133,7 @@ Open **Search & sort** to match part of a filename, filter by type or order by d
 
 With HomeCloud Docker v0.2.6 or later, the bar shows the share of the destination volume unavailable to the app. Free space is for that whole volume. Multiple folders can share the same space. Older servers still support browsing without the capacity bar.
 
-Home lists the destinations returned by the server. Use **Refresh destinations** after changing permissions. The app encrypts the saved connection with an Android Keystore key. **Forget server** clears the local credential, rules and their folder grants. Revoke the device on the NAS separately. Demo mode uses fictional data.
+Home lists the destinations returned by the server. Use **Refresh folders and storage** after changing permissions. The app encrypts the saved connection with an Android Keystore key. **Forget server** clears the local credential, rules and their folder grants. Revoke the device on the NAS separately. Demo mode uses fictional data.
 
 ### Selective restore and multiple downloads
 
@@ -341,6 +349,7 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 | 0.2.12 | Read-only folder breadcrumbs, folder totals, recursive search, media timeline, details and thumbnail caching |
 | 0.2.13 | Individual backup schedules, overnight windows, charging preferences and deferred large files |
 | 0.2.14 | Guided NAS setup, per-folder permissions and first backup rule guidance |
+| 0.2.15 | Device access controls, activity indicators, storage warnings and upload totals |
 
 Remote access is a future feature.
 
