@@ -14,20 +14,40 @@ import java.net.URLEncoder
 
 internal data class Entry(val name: String, val kind: String, val size: Long, val modified: Long,
     val version: String, val query: String)
-internal data class Page(val files: List<Entry>, val total: Int, val bytes: Long, val volume: Volume? = null)
+internal data class Page(val files: List<Entry>, val total: Int, val bytes: Long, val volume: Volume? = null, val folders: List<String> = emptyList())
 private fun encoded(s: String) = URLEncoder.encode(s, "UTF-8")
 
 internal class LibraryClient(private val server: JSONObject) {
     val recoveryOwner: String get() = server.getString("sha256") + "/" + server.getString("device_id")
     private val workers = Semaphore(3)
-    private val cache = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
+    private val cache by lazy { object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
-    }
+    } }
 
     fun compare(id: String, file: Entry, local: LocalCopy, job: kotlinx.coroutines.Job, open: () -> java.io.InputStream?) =
         compareLocal(server, id, file, local, job, open)
 
-    fun page(id: String, order: String, offset: Int) = readPage(server, id, order, offset)
+    fun folders(id: String, path: String, offset: Int = 0): FolderPage {
+        require(validFolder(path) && offset >= 0)
+        val data = request(server, "folders?destination_id=" + encoded(id) + "&folder=" + encoded(path) + "&offset=$offset")
+        require(data.getString("folder") == path)
+        val items = data.getJSONArray("children")
+        val children = List(items.length()) {
+            relativeFile(path, items.getString(it)).also { child -> require(validFolder(child)) }
+        }
+        return FolderPage(data.getBoolean("allowed"), children, data.getInt("total"))
+    }
+
+    fun createFolder(id: String, path: String, name: String): String {
+        val expected = relativeFile(path, name)
+        require(validFolder(expected))
+        val result = request(server, "folders", JSONObject().put("destination_id", id)
+            .put("folder", path).put("name", name))
+        check(result.getString("folder") == expected)
+        return expected
+    }
+
+    fun page(id: String, order: String, offset: Int, folder: String = "") = readPage(server, id, order, offset, folder)
 
     fun video(file: Entry): MediaDataSource = object : MediaDataSource() {
         private var start = -1L
@@ -88,19 +108,25 @@ internal class LibraryClient(private val server: JSONObject) {
     }
 }
 
-internal fun readPage(server: JSONObject, id: String, order: String, offset: Int): Page {
-    val base = "destination_id=" + encoded(id)
+internal fun readPage(server: JSONObject, id: String, order: String, offset: Int, folder: String = ""): Page {
+    require(validFolder(folder))
+    val base = "destination_id=" + encoded(id) + "&paths=1&folder=" + encoded(folder)
     val data = request(server, "files?$base&sort=$order&offset=$offset")
+    if (data.optString("folder") != folder) throw PairProblem("Refresh the folder or update HomeCloud Docker.")
+    val children = data.optJSONArray("folders")
+    val folders = List(children?.length() ?: 0) {
+        relativeFile(folder, children!!.getString(it)).also { path -> require(validFolder(path)) }
+    }.distinct()
     val rows = data.getJSONArray("files")
     val files = List(rows.length()) {
         val row = rows.getJSONObject(it)
         val name = row.getString("name")
         val version = row.getString("version")
-        Entry(name, row.getString("kind"), row.getLong("size"), row.getLong("modified_ms"), version,
+        Entry(relativeFile(folder, name), row.getString("kind"), row.getLong("size"), row.getLong("modified_ms"), version,
             "$base&name=${encoded(name)}&version=${encoded(version)}")
     }
     return Page(files, data.getInt("total"), data.getLong("bytes"),
-        volumeOrNull(data.optLong("capacity_bytes", -1), data.optLong("available_bytes", -1)))
+        volumeOrNull(data.optLong("capacity_bytes", -1), data.optLong("available_bytes", -1)), folders)
 }
 
 internal fun downloadOriginal(server: JSONObject, file: Entry, output: java.io.OutputStream, job: kotlinx.coroutines.Job,

@@ -18,16 +18,24 @@ data class Rule(
     val label: String = "",
     val start: String = "All existing files",
     val since: Long = 0,
-    val automatic: Boolean = false
+    val automatic: Boolean = false,
+    val recursive: Boolean = false,
+    val nasFolder: String = ""
 ) {
+    fun needsNewCheckpoint(old: Rule) = old.nasFolder != nasFolder || old.recursive != recursive ||
+        old.tree != tree || old.filter != filter || old.destination != destination || old.since != since
+
+    val usesPaths get() = recursive || nasFolder.isNotEmpty()
+    fun targetLabel(root: String = label) = destinationPath(root, nasFolder)
     fun json() = JSONObject().put("id", id).put("name", name).put("tree", tree)
         .put("filter", filter).put("destination", destination).put("label", label)
-        .put("start", start).put("since", since).put("automatic", automatic)
+        .put("start", start).put("since", since).put("automatic", automatic).put("recursive", recursive).put("nasFolder", nasFolder)
 
     companion object {
         fun read(o: JSONObject) = Rule(o.getString("id"), o.getString("name"),
             o.getString("tree"), o.getString("filter"), o.getString("destination"),
-            o.getString("label"), o.getString("start"), o.getLong("since"), o.getBoolean("automatic"))
+            o.getString("label"), o.getString("start"), o.getLong("since"), o.getBoolean("automatic"), o.optBoolean("recursive", false),
+            o.optString("nasFolder", "").also { require(validFolder(it)) })
     }
 }
 
@@ -66,8 +74,7 @@ class RuleStore(context: Context, private val prefs: SharedPreferences, private 
         // A changed selection needs a fresh server checkpoint. A rename or switch does not.
         replace(if (index < 0) items + rule else items.toMutableList().apply {
             val old = get(index)
-            val reset = old.tree != rule.tree || old.filter != rule.filter ||
-                old.destination != rule.destination || old.since != rule.since
+            val reset = rule.needsNewCheckpoint(old)
             set(index, if (reset) rule.copy(id = UUID.randomUUID().toString()) else rule)
         })
         return true

@@ -111,6 +111,10 @@ internal fun request(server: JSONObject, endpoint: String, payload: JSONObject? 
         }
         val status = http.responseCode
         if (!pairing) checkTemporary(status)
+        if (endpoint == "folders" && status == 409)
+            throw PairProblem("Name already taken or parent folder unavailable. Refresh and choose again.")
+        if (endpoint == "folders" && status == 400)
+            throw PairProblem("Choose a shorter folder name without special characters.")
         when (status) {
             200, 201 -> JSONObject(http.inputStream.bufferedReader().use {
                 val result = StringBuilder()
@@ -123,7 +127,9 @@ internal fun request(server: JSONObject, endpoint: String, payload: JSONObject? 
                 }
                 result.toString()
             })
-            404 -> throw PairProblem("This feature needs a newer HomeCloud Docker server.")
+            404 -> if (endpoint.startsWith("folders?") && endpoint.contains("&folder=&"))
+                JSONObject().put("folder", "").put("allowed", false).put("total", 0).put("children", org.json.JSONArray())
+            else throw PairProblem("This feature needs a newer HomeCloud Docker server.")
             422 -> throw PairProblem("File changed or checksum mismatch. Retry after the file stops changing.")
             507 -> throw PairProblem("NAS storage unavailable. Check free space and write access.")
             401, 403, 409 -> throw PairProblem(if (pairing)

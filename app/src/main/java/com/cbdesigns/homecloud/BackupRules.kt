@@ -57,7 +57,7 @@ fun BackupRules(state: Pairing) {
     Button({ editing = "new" }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = choices.isNotEmpty()) {
         Text("＋  Add backup rule")
     }
-    Note("Backup Now runs all rules. Subfolders are excluded.")
+    Note("Backup Now runs all rules. Include subfolders separately for each rule.")
     if (!state.schedule.options.enabled) Note("Automatic backups are off in Settings.")
     if (state.manual.message.isNotEmpty()) Note(state.manual.message)
     if (store.items.isNotEmpty()) Heading("Your rules (${store.items.size})")
@@ -71,10 +71,10 @@ fun BackupRules(state: Pairing) {
             else -> null
         }
         Panel {
-            Item(Mark.Folder, rule.name, folderName(rule.tree) + "\n→ " + (dest?.label ?: rule.label))
+            Item(Mark.Folder, rule.name, folderName(rule.tree) + "\n→ " + rule.targetLabel(dest?.label ?: rule.label))
             DividerLine()
             Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                Note(rule.filter + "  •  " + if (rule.start == all) all else "From " + displayTime(rule.since))
+                Note(rule.filter + (if (rule.recursive) " • Includes subfolders" else "") + "  •  " + if (rule.start == all) all else "From " + displayTime(rule.since))
                 if (issue != null) Text(issue, color = MaterialTheme.colorScheme.error)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Automatic backup", Modifier.weight(1f))
@@ -100,7 +100,7 @@ fun BackupRules(state: Pairing) {
             dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } })
     }
     editing?.let { id ->
-        RuleEditor(store.items.find { it.id == id }, choices, store, state.schedule.options.enabled,
+        RuleEditor(store.items.find { it.id == id }, choices, store, state.schedule.options.enabled, state,
             { state.backup(it) }) { editing = null }
     }
 }
@@ -123,7 +123,7 @@ internal fun Choice(title: String, value: String, options: List<String>, pick: (
 }
 
 @Composable
-private fun RuleEditor(original: Rule?, choices: List<Destination>, store: RuleStore, enabled: Boolean,
+private fun RuleEditor(original: Rule?, choices: List<Destination>, store: RuleStore, enabled: Boolean, state: Pairing,
     run: (Rule) -> Unit, close: () -> Unit) {
     val context = LocalContext.current
     val zone = ZoneId.systemDefault()
@@ -131,8 +131,11 @@ private fun RuleEditor(original: Rule?, choices: List<Destination>, store: RuleS
     var tree by rememberSaveable { mutableStateOf(original?.tree.orEmpty()) }
     var filter by rememberSaveable { mutableStateOf(original?.filter ?: "Photos and videos") }
     var target by rememberSaveable { mutableStateOf(original?.destination.orEmpty()) }
+    var nasFolder by rememberSaveable { mutableStateOf(original?.nasFolder.orEmpty()) }
+    var browsing by rememberSaveable { mutableStateOf(false) }
     var mode by rememberSaveable { mutableStateOf(original?.start ?: all) }
     var since by rememberSaveable { mutableLongStateOf(original?.since ?: 0L) }
+    var recursive by rememberSaveable { mutableStateOf(original?.recursive ?: false) }
     var auto by rememberSaveable { mutableStateOf(original?.automatic ?: false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(OpenDocumentTree()) { uri ->
@@ -147,11 +150,11 @@ private fun RuleEditor(original: Rule?, choices: List<Destination>, store: RuleS
         error = when {
             name.isBlank() -> "Enter a rule name."
             tree.isBlank() -> "Choose a phone folder."
-            dest == null -> "Choose a NAS destination."
+            dest == null -> "Choose a NAS folder."
             mode == custom && since == 0L -> "Choose a date and time."
             else -> {
                 val rule = (original ?: Rule()).copy(name = name.trim(), tree = tree, filter = filter,
-                    destination = dest.id, label = dest.label, start = mode, since = since, automatic = auto)
+                    destination = dest.id, label = dest.label, start = mode, since = since, automatic = auto, recursive = recursive, nasFolder = nasFolder)
                 val index = original?.let { store.items.indexOf(it) } ?: store.items.size
                 if (store.save(rule)) {
                     close()
@@ -160,6 +163,16 @@ private fun RuleEditor(original: Rule?, choices: List<Destination>, store: RuleS
                 } else "Select the phone folder again to grant read access."
             }
         }
+    }
+    if (browsing && choices.isNotEmpty()) {
+        val client = remember { state.browser() }
+        NasPicker(client, choices, dest, nasFolder, { browsing = false }) { root, path ->
+            target = root.id
+            nasFolder = path
+            browsing = false
+            error = null
+        }
+        return
     }
     val types = listOf("Photos and videos", "Photos", "Videos", "Audio", "All accessible files")
     val modes = listOf(all, today, custom)
@@ -176,10 +189,20 @@ private fun RuleEditor(original: Rule?, choices: List<Destination>, store: RuleS
                     Note("Phone folder • read access")
                     OutlinedButton({ picker.launch(tree.takeIf { it.isNotBlank() }?.let(Uri::parse)) },
                         Modifier.fillMaxWidth()) { Text(folderName(tree)) }
-                    Choice("Include", filter, types) { filter = types[it] }
-                    Choice("NAS destination", dest?.label ?: "Choose destination", choices.map { it.label }) {
-                        target = choices[it].id
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Include subfolders", Modifier.weight(1f))
+                        Switch(recursive, { recursive = it })
                     }
+                    if (recursive) Note("Keep paths below this folder on the NAS. Changing this setting starts a fresh scan using your date filter. Enable subfolders under Devices on the NAS (Docker v0.2.11).")
+                    Choice("Include", filter, types) { filter = types[it] }
+                    Note("NAS folder")
+                    OutlinedButton({ browsing = true }, Modifier.fillMaxWidth()) {
+                        Text(if (dest == null) "Choose folder" else destinationPath(dest.label, nasFolder),
+                            Modifier.weight(1f))
+                        Text("Browse")
+                    }
+                    if (original != null && (original.destination != target || original.nasFolder != nasFolder))
+                        Note("Changing destination starts a fresh scan using your date filter. Earlier copies stay in place.")
                     Note("Identical files are skipped. If a name is taken by different content, both copies are kept.")
                     Choice("First backup", mode, modes) {
                         mode = modes[it]

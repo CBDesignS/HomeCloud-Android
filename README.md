@@ -2,7 +2,7 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**HomeCloud v0.2.10 · Public Beta · Android 8 or later · Build 34**
+**HomeCloud v0.2.11 · Public Beta · Android 8 or later · Build 35**
 
 [What changed and known limits](RELEASE_NOTES.md) · [Report a security concern](SECURITY.md) · [Third-party notices](app/src/main/assets/THIRD_PARTY_NOTICES.txt)
 
@@ -43,11 +43,27 @@ After upgrading, run **Verify files → Full verification** to review earlier co
 
 Read the [release readiness review](RELEASE_READINESS.md) and [privacy notice](PRIVACY.md). The app also includes an offline summary in **Settings → Privacy**.
 
-**Before your first backup**, choose a separate destination for each source. Matching names with different contents are kept separately. Subfolders are excluded. Restore a sample and check the contents before deleting originals.
+### Choose a NAS folder for a rule
+
+In **Backup rules**, add or edit a rule. Tap **Browse** beside **NAS folder**, choose a shared location, then tap a folder name to open it. Use **Up one level** or **All destinations** to go back. **New folder** creates a directory immediately, even if you later cancel the rule. Tap **Use this folder** and save the rule. A new destination or folder starts a fresh scan using the rule’s date and file filters. Existing NAS copies stay where they are.
+
+For screenshots, choose Pictures/Screenshots on the phone, browse into Mobile Files on the NAS, create Screenshots and select it. A file named Screen 01.png will go to Mobile Files/Screenshots/Screen 01.png. Leave **Include subfolders** off unless you also want folders inside the phone’s Screenshots folder.
+
+The list comes from your paired NAS. Samba shares must be mounted into HomeCloud Docker and configured as destinations by the administrator. Enable **Allow subfolders** for this phone and destination under **Devices** on Docker v0.2.11 to browse and create directories. Android uses HomeCloud HTTPS without storing SMB credentials. Older servers still support selecting the destination root.
+
+### Include subfolders
+
+1. On HomeCloud Docker v0.2.11 or later, open **Devices**, edit the phone and tick **Allow subfolders** for the intended destination. Save the changes. This also allows browsing and downloading visible files in those subfolders.
+2. On Android, open **Backup rules**, edit the rule and switch on **Include subfolders**. Changing this switch starts a fresh scan subject to the rule’s date and file filters. Existing rules stay flat until you change them.
+3. Run the rule. If the source is Music, the file Music/Artist/Album/01.mp3 appears as Artist/Album/01.mp3 under the selected NAS folder. The selected NAS folder counts towards the depth and path limits. Other albums can have their own 01.mp3. Verify files and repairs use the same paths.
+
+Browse into an album and select files there. Choose the parent location on the phone, such as Music, to recreate Artist/Album beneath it. Downloads uses Downloads/HomeCloud as its root. Review the displayed destination before saving. Restore one open folder’s files at a time. Empty directories are not copied. Paths can include up to 16 folder levels and 1,024 UTF-8 bytes of folder names including separators. Each component is limited to 255 UTF-8 bytes. Keep separately configured destinations outside the selected source hierarchy.
+
+**Before your first backup**, choose a separate destination for each source. Matching names with different contents are kept separately. Subfolders are off by default. Restore a sample and check the contents before deleting originals.
 
 ## Verify an existing backup
 
-Open **Backup rules → Verify files** on a rule. The check starts with files currently on the phone matching the rule's folder, filter and start date. It ignores the normal last-backup cutoff and includes new eligible files. It does not audit NAS-only files, subfolders, deleted phone originals or files outside the rule.
+Open **Backup rules → Verify files** on a rule. The check starts with files currently on the phone matching the rule's folder, filter and start date. It ignores the normal last-backup cutoff and includes new eligible files. It does not audit NAS-only files, deleted phone originals or files outside the rule.
 
 - **Quick check** compares exact names and sizes in batches of up to 500, without reading file contents. Equal sizes do not prove integrity. A separate conflict copy can appear missing or different.
 - **Recent check** lists the phone folder and compares SHA-256 for only the newest 500 eligible files by modification time. It reports the number covered and the eligible total. Daily backups remain incremental.
@@ -86,7 +102,7 @@ The rule filter uses the saved backup rule identity. Changing a rule's scope sta
 
 ### Browse files
 
-Tap a destination on Home to see the count and combined size of files directly inside it. Subfolders are excluded. Browse in **Grid** or **List**, pull down to refresh or **Load more** after 100 files. **Previous** and **Next** move between loaded photos and videos in the current order. Other files show details. Browsing is read-only.
+Tap a destination on Home to see the count and combined size of files directly inside it. Tap a folder to open it. Back returns to its parent. Search, selection and totals cover the open folder. Browse in **Grid** or **List**, pull down to refresh or **Load more** after 100 files. **Previous** and **Next** move between loaded photos and videos in the current order. Other files show details. Browsing is read-only.
 
 Open **Search & sort** to match part of a filename, filter by type or order by date, name or size. Applying a search, filter or alternative order reads directory metadata across all pages. The browser reuses these entries until you refresh or close the folder. Thumbnails load as you browse. **Reset** restores the newest-first view. **Possible copies** groups HomeCloud conflict names with their originals and highlights similar numbered names of equal size. This is a review aid. Files can have different contents or metadata. Nothing is automatically deleted.
 
@@ -115,7 +131,7 @@ Use **Discard list** to clear the remaining work without deleting any copies. Ac
 
 Open **Backup rules → Add backup rule** to select a folder with Android’s picker. The app persists read access for saved rules and releases it when the last rule using a folder is deleted. Choose **Save & run this rule** in the editor or **Run this rule** on a saved rule to review that rule alone. Cancelling the review keeps the saved settings.
 
-Choose **Home → Backup Now** to review all rules, including those with automatic backup off. The scan covers visible files directly inside each chosen folder. It uses modification time, so older files copied into a folder after a successful backup can fall outside the next scan. Subfolders and dotfiles are excluded. Keep HomeCloud open after tapping **Start backup**. Counts before transfer include possible duplicates. Check **Activity** for results.
+Choose **Home → Backup Now** to review all rules, including those with automatic backup off. The scan follows the folder settings for each rule. It uses modification time, so older files copied into a folder after a successful backup can fall outside the next scan. Subfolders require explicit opt-in. Hidden files and folders are excluded. Keep HomeCloud open after tapping **Start backup**. Counts before transfer include possible duplicates. Check **Activity** for results.
 
 **Stop backup** leaves completed uploads on the NAS. Run again to retry from confirmed checkpoints. Changing the folder, filter, destination or starting time gives that rule a fresh history. Avoid changing files during a transfer.
 
@@ -292,6 +308,7 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 | 0.2.8 | Selective restore, multi-page selection, storage checks, progress, retry and per-file download history |
 | 0.2.9 | Recover unfinished restores after an app restart. Review remaining files, recheck destination space and flag changed originals before retrying. |
 | 0.2.10 | Verify restored copies before publication, skip identical files and offer Keep both for conflicts |
+| 0.2.11 | NAS folder selection and creation, opt-in subfolders, per-device permissions, folder navigation and relative paths for backup, verification and restore |
 
 Remote access and advanced media management are future features.
 

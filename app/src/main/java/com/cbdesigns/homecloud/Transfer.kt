@@ -64,41 +64,63 @@ internal fun scan(resolver: ContentResolver, rule: Rule, previous: Long, job: Jo
     val cutoff = System.currentTimeMillis() / 1000 * 1000 - 1
     if (previous > cutoff) throw PairProblem("Check the phone clock or wait a second and retry.")
     val tree = Uri.parse(rule.tree)
-    val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+    val pending = java.util.ArrayDeque<Pair<String, String>>()
+    pending.add(DocumentsContract.getTreeDocumentId(tree) to rule.nasFolder)
+    val visited = hashSetOf<String>()
     val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME,
         Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED)
     val files = mutableListOf<Source>()
     val newest = if (recent) RecentFiles() else null
     val names = mutableSetOf<String>()
-    val cursor = resolver.query(children, columns, null, null, null)
-        ?: throw PairProblem("Cannot read the folder for ${rule.name}. Select it again.")
-    cursor.use { c ->
-        if (c.extras.getBoolean(DocumentsContract.EXTRA_LOADING) || c.extras.containsKey(DocumentsContract.EXTRA_ERROR))
-            throw PairProblem("Folder listing incomplete. Retry when the folder is available.")
-        val (id, display, type, bytes, date) = columns.map { c.getColumnIndexOrThrow(it) }
-        while (c.moveToNext()) {
-            job.ensureActive()
-            val modified = c.getLong(date)
-            // Most entries are unchanged. Skip those before allocating names and MIME strings.
-            if (modified > 0 && !eligibleTimestamp(modified, previous, rule.since, cutoff)) continue
-            val name = c.getString(display) ?: throw PairProblem("A file has no name.")
-            if (name.startsWith("homecloud-") && name.endsWith(".part") && name.length == 51) continue
-            val mime = c.getString(type).orEmpty()
-            if (name.startsWith(".") || mime == Document.MIME_TYPE_DIR || !accepts(rule.filter, mime)) continue
-            if (modified <= 0) throw PairProblem("Cannot determine the modification time of $name.")
-            val size = c.getLong(bytes)
-            if (size !in 1L..(64L shl 30)) throw PairProblem("Check $name. Files must be 1 byte to 64 GiB.")
-            if (name.toByteArray().size > 255 || name.any { it in "/\\:" || it.isISOControl() } || !names.add(name))
-                throw PairProblem("Unsupported or duplicate filename: $name")
-            val source = Source(DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(id)).toString(), name, size, modified, mime)
-            if (newest == null) files.add(source) else newest.add(source)
+    while (pending.isNotEmpty()) {
+        job.ensureActive()
+        val (folderId, prefix) = pending.removeFirst()
+        if (!visited.add(folderId)) throw PairProblem("Repeated subfolder: $prefix")
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, folderId)
+        val cursor = resolver.query(children, columns, null, null, null)
+            ?: throw PairProblem("Cannot read the folder for ${rule.name}. Select it again.")
+        cursor.use { c ->
+            if (c.extras.getBoolean(DocumentsContract.EXTRA_LOADING) || c.extras.containsKey(DocumentsContract.EXTRA_ERROR))
+                throw PairProblem("Folder listing incomplete. Retry when the folder is available.")
+            val (id, display, type, bytes, date) = columns.map { c.getColumnIndexOrThrow(it) }
+            while (c.moveToNext()) {
+                job.ensureActive()
+                val modified = c.getLong(date)
+                val outside = modified > 0 && !eligibleTimestamp(modified, previous, rule.since, cutoff)
+                if (!rule.recursive && outside) continue
+                val leaf = c.getString(display) ?: throw PairProblem("A file has no name.")
+                if (leaf.startsWith(".")) continue
+                val mime = c.getString(type).orEmpty()
+                if (mime == Document.MIME_TYPE_DIR) {
+                    if (rule.recursive) {
+                        val child = relativeFile(prefix, leaf)
+                        if (!validFolder(child)) throw PairProblem("Subfolder path too long or too deep: $child")
+                        pending.add(c.getString(id) to child)
+                    }
+                    continue
+                }
+                if (outside) continue
+                if (leaf.startsWith("homecloud-") && leaf.endsWith(".part") && leaf.length == 51) continue
+                if (!accepts(rule.filter, mime)) continue
+                val name = relativeFile(prefix, leaf)
+                if (modified <= 0) throw PairProblem("Cannot determine the modification time of $name.")
+                val size = c.getLong(bytes)
+                if (size !in 1L..(64L shl 30)) throw PairProblem("Check $name. Files must be 1 byte to 64 GiB.")
+                if (!names.add(name))
+                    throw PairProblem("Unsupported or duplicate filename: $name")
+                val source = Source(DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(id)).toString(), name, size, modified, mime)
+                if (newest == null) files.add(source) else newest.add(source)
+            }
         }
     }
     return Plan(rule, newest?.ordered() ?: files.sortedWith(sourceOrder), cutoff, previous, names.size)
 }
 
-internal class BackupContext(private val history: JSONObject, private val allowed: Map<String, Destination>) {
+internal class BackupContext(private val history: JSONObject, private val allowed: Map<String, Destination>, private val paths: Boolean = false, private val nested: Set<String> = emptySet()) {
     fun plan(rule: Rule, read: (Rule, Long) -> Plan): Plan {
+        if (rule.usesPaths && !paths) throw PairProblem("Update HomeCloud Docker to v0.2.11 to include subfolders.")
+        if (rule.usesPaths && rule.destination !in nested)
+            throw PairProblem("Allow subfolders for this destination under Devices on the NAS.")
         val dest = allowed[rule.destination] ?: throw PairProblem("Refresh destinations and edit ${rule.name}.")
         return read(rule.copy(label = dest.label), history.optLong(rule.id, 0))
     }
@@ -109,7 +131,9 @@ internal fun backupContext(server: JSONObject, job: Job, onRetry: (Int) -> Unit)
     val device = retryIo(job, onRetry) { request(server, "device") }
     check(device.getString("device_id") == server.getString("device_id"))
     val allowed = retryIo(job, onRetry) { destinations(server) }.associateBy { it.id }
-    return BackupContext(device.getJSONObject("rules"), allowed)
+    val grants = device.optJSONArray("subfolders")
+    val nested = List(grants?.length() ?: 0) { grants!!.getString(it) }.toSet()
+    return BackupContext(device.getJSONObject("rules"), allowed, device.optBoolean("paths"), nested)
 }
 
 internal fun prepare(resolver: ContentResolver, server: JSONObject, rules: List<Rule>, job: Job,
@@ -177,7 +201,7 @@ internal fun transfer(open: (Source) -> java.io.InputStream?, server: JSONObject
                 progress("Checking ${plan.rule.name}", done, sent, totals)
                 val batch = request(server, if (repairs == null) "files/check" else "files/repair", JSONObject().put("rule_id", plan.rule.id)
                     .put("destination_id", plan.rule.destination).put("through_ms", through).put("files", rows)
-                    .put("integrity", "sha256"))
+                    .put("paths", plan.rule.usesPaths).put("integrity", "sha256"))
                 if (batch.optString("integrity") != "sha256")
                     throw PairProblem("Update HomeCloud Docker for verified backups. No files in this batch were confirmed.")
                 val conflicts = batch.getJSONArray("conflicts")

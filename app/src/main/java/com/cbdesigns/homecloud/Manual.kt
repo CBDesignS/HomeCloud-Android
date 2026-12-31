@@ -118,8 +118,8 @@ class Manual(private val app: Application, private val prefs: SharedPreferences)
                 val bytes = plans.sumOf { p -> p.files.sumOf { it.size } }
                 approval = CompletableDeferred()
                 review = plans.joinToString("\n\n") {
-                    "${it.rule.name} → ${it.rule.label}\n${it.files.size} files • ${it.rule.filter}"
-                } + "\n\nUp to ${Formatter.formatFileSize(app, bytes)}. Identical files are skipped. Different contents under the same name are saved as a separate HomeCloud copy. Only files directly in each folder are included. Keep HomeCloud open."
+                    "${it.rule.name} → ${it.rule.targetLabel()}\n${it.files.size} files • ${it.rule.filter}"
+                } + "\n\nUp to ${Formatter.formatFileSize(app, bytes)}. Identical files are skipped. Different contents under the same name are saved as a separate HomeCloud copy. Phone subfolders are included only for rules with that option enabled. Keep HomeCloud open."
                 if (approval?.await() != true) return@launch
                 started = true
                 rememberRetry(requested)

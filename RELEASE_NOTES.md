@@ -1,15 +1,15 @@
-# HomeCloud v0.2.10 — Public Beta
+# HomeCloud v0.2.11 — Public Beta
 
-## Changes since v0.2.9
+## Changes since v0.2.10
 
-- Verify the size and SHA-256 of each temporary phone copy against the downloaded bytes before making it visible.
-- Skip identical same-name files and recognise previous Keep both copies in the chosen destination.
-- Review conflicts individually. Leave Keep both unticked to skip or select it to save a numbered copy. The storage estimate updates with your choices.
-- See verified saves, identical skips, skipped conflicts and failures in the summary. Android can hide other apps’ downloads, so some duplicates may be invisible.
+- Choose or create a NAS folder under an authorised destination from the rule editor. A new folder is created immediately. Changing the target restarts scanning with the existing filters.
+- Enable **Include subfolders** per backup rule. Existing rules remain unchanged. Grant subfolder access in **Devices** on Docker v0.2.11 first.
+- Preserve relative paths during backup, file checks, repairs, downloads and interrupted restore recovery. Files with matching names in different albums stay separate.
+- Tap folders to browse them and use Back to go up one level. Select files from one folder at a time.
 
 ## Install or update
 
-Download **HomeCloud-Android-0.2.10.apk** and its **.sha256** file from this release. Compare the SHA-256 checksum before opening the APK. The existing HomeCloud signer is retained. Install build 34 over earlier versions without uninstalling it to preserve your pairing and rules.
+Download **HomeCloud-Android-0.2.11.apk** and its **.sha256** file from this release. Compare the SHA-256 checksum before opening the APK. The existing HomeCloud signer is retained. Install build 35 over earlier versions without uninstalling it to preserve your pairing and rules.
 
 For a new installation, scan a device invitation from **Devices**. On Android 10 or later, open **Settings → Allow original media**. Android may hide GPS tags until permission is granted. People with access to NAS copies can see embedded locations. If original access is unavailable, the affected media backup pauses. Test a small folder and a restore first.
 
@@ -21,7 +21,7 @@ Tap **Find HomeCloud server** on an unpaired phone to discover servers during se
 
 ## Beta limits
 
-- One-way backup. Subfolders need separate rules. Keep an independent copy of irreplaceable files.
+- One-way backup. Subfolders are optional. Keep an independent copy of irreplaceable files.
 - Android can delay background jobs. Original media access depends on the provider and permissions.
 - Full verification reads file contents and can take a long time for videos. A quick check compares names and sizes only.
 - Use a private IPv4 address on a trusted LAN. Internet-facing deployments are outside this release.

@@ -38,7 +38,7 @@ internal fun verifyBatch(server: JSONObject, destination: String, files: List<So
     }
     val result = retryIo(job, {}) {
         request(server, "files/verify", JSONObject().put("mode", mode)
-            .put("destination_id", destination).put("files", rows))
+            .put("destination_id", destination).put("paths", files.any { "/" in it.name }).put("files", rows))
     }
     val statuses = result.getJSONArray("results")
     check(result.getString("mode") == mode && statuses.length() == files.size)
