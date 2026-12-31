@@ -176,7 +176,7 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
 
                                 }
                                 !demo -> {
-                                    if (tab == 0 && pairing != null) Connection(pairing, setDemo) { opened = it }
+                                    if (tab == 0 && pairing != null) Connection(pairing, setDemo, { tab = 1 }) { opened = it }
                                     else if (tab == 1 && pairing != null) BackupRules(pairing)
                                     else if (pairing != null) ActivityList(pairing.manual)
                                 }
@@ -251,7 +251,7 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
 }
 
 @Composable
-private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit, open: (String) -> Unit) {
+private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit, goRules: () -> Unit, open: (String) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         val contents = result.contents
@@ -265,7 +265,7 @@ private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit, open: (String
     val button = Modifier.fillMaxWidth().heightIn(min = 54.dp)
     if (!state.paired) {
         Hero(if (state.busy) "Pairing…" else "Not paired", "Connect to your HomeCloud server.", "SETUP")
-        Panel { Item(Mark.Phone, "Add this phone", "Join your NAS Wi-Fi. In the NAS dashboard, open Devices and create a pairing QR for the folders you want. Scan it within five minutes.") }
+        Panel { Item(Mark.Phone, "Add this phone", "Join your NAS Wi-Fi. In HomeCloud on the NAS, choose folders in Storage Settings. Open Devices, grant this phone access and scan its pairing QR within five minutes.") }
         fun scanServer(expected: String?) {
             state.selectedEndpoint = expected
             scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
@@ -282,6 +282,12 @@ private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit, open: (String
             folders != null -> "CONNECTED  ·  HTTPS"
             else -> "PAIRED  ·  OFFLINE"
         })
+        if (!folders.isNullOrEmpty() && state.rules.items.isEmpty()) {
+            if (folders.any { it.available }) {
+                Note("Check your NAS folders below. Create a rule to choose what to copy from this phone. For nested folders, allow subfolders in Devices on the NAS.")
+                OutlinedButton(goRules, button, enabled = !state.busy) { Text("Create your first backup rule") }
+            } else Note("No writable NAS folders. Check Storage Settings on the NAS, then refresh here.")
+        }
         RecoveryPanel(state.restore, folders)
         if (state.rules.items.any { it.filter != "Audio" }) OriginalAccessPanel(onlyIfNeeded = true)
         if (folders != null || state.manual.running) ManualPanel(state)
@@ -293,7 +299,7 @@ private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit, open: (String
                 folders.forEachIndexed { i, folder ->
                     if (i > 0) DividerLine()
                     Box(Modifier.fillMaxWidth().clickable(enabled = !state.manual.running) { open(folder.id) }) {
-                        Item(Mark.Folder, folder.label, "Browse files") { Glyph(Mark.Right) }
+                        Item(Mark.Folder, folder.label, folder.accessSummary) { Glyph(Mark.Right) }
                     }
                 }
             }

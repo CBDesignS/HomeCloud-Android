@@ -1,15 +1,18 @@
-# HomeCloud v0.2.13 — Public Beta
+# HomeCloud Android v0.2.14 · Build 38
 
-## Changes since v0.2.12
+## Guided setup
 
-- Edit an automatic rule to choose its days, time window and frequency. Existing rules retain the defaults from Settings.
-- Require charging for a whole rule or just larger files. Keep smaller files moving while preserving the checkpoint for deferred uploads.
-- See upcoming checks and charging waits on Home. Android may delay background work.
-- Manual runs remain available at any time. No Docker update is required.
+1. Open the NAS setup link or enter the temporary setup code.
+2. Name the server and create the HomeCloud administrator login.
+3. Select **Set up storage**. On an existing server, open **Storage Settings → Open setup guide**. Browse mounted NAS folders, name each one and check permissions and free space. Save to continue.
+4. In **Devices**, select the folders for this phone. Grant subfolder access if needed. Generate the pairing QR and scan it from HomeCloud on the same network.
+5. Check each folder on the phone. Create your first rule and try a small backup and restore before enabling automatic transfers. Existing phones can refresh destinations without pairing again.
+
+The phone asks for permission information on refresh and in diagnostics. This check writes no files. Older servers show unknown permissions and still allow browsing. Use Docker v0.2.14 for permission details. The separate transfer test writes test files.
 
 ## Install or update
 
-Download **HomeCloud-Android-0.2.13.apk** and its **.sha256** file from this release. Compare the SHA-256 checksum before opening the APK. The existing HomeCloud signer is retained. Install build 37 over earlier versions without uninstalling it to preserve your pairing and rules.
+Download **HomeCloud-Android-0.2.14.apk** and its **.sha256** file from this release. Compare the SHA-256 checksum before opening the APK. The existing HomeCloud signer is retained. Install build 38 over earlier versions without uninstalling it to preserve your pairing and rules.
 
 For a new installation, scan a device invitation from **Devices**. On Android 10 or later, open **Settings → Allow original media**. Android may hide GPS tags until permission is granted. People with access to NAS copies can see embedded locations. If original access is unavailable, the affected media backup pauses. Test a small folder and a restore first.
 

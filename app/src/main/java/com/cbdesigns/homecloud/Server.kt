@@ -9,7 +9,18 @@ import javax.net.ssl.*
 import org.json.JSONObject
 
 class PairProblem(val detail: String) : Exception()
-data class Destination(val id: String, val label: String)
+data class NasAccess(val readable: Boolean, val writable: Boolean, val subfolders: Boolean)
+
+data class Destination(val id: String, val label: String, val access: NasAccess? = null) {
+    val available get() = access == null || (access.readable && access.writable)
+    val accessSummary get() = when {
+        access == null -> "Browse files · permissions unknown"
+        !access.readable -> "Unavailable · check NAS mount and permissions"
+        !access.writable -> "Read only · check NAS write permissions"
+        access.subfolders -> "Read and write · includes permitted subfolders"
+        else -> "Read and write · this folder only"
+    }
+}
 
 private val secret = Regex("[A-Za-z0-9_-]{43}")
 
@@ -151,10 +162,12 @@ fun exchange(qr: JSONObject): JSONObject {
     }
 }
 
-fun destinations(server: JSONObject): List<Destination> {
-    val rows = request(server, "destinations").getJSONArray("destinations")
+fun destinations(server: JSONObject, checkAccess: Boolean = false): List<Destination> {
+    val rows = request(server, if (checkAccess) "destinations?access=1" else "destinations").getJSONArray("destinations")
     return List(rows.length()) {
         val row = rows.getJSONObject(it)
-        Destination(row.getString("id"), row.getString("label"))
+        Destination(row.getString("id"), row.getString("label"), row.optJSONObject("access")?.let {
+            NasAccess(it.getBoolean("readable"), it.getBoolean("writable"), it.getBoolean("subfolders"))
+        })
     }
 }
