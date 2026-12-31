@@ -73,7 +73,7 @@ internal fun reviewConflicts(files: List<Entry>, local: List<LocalCopy>,
     val seen = mutableSetOf<String>()
     for (file in files) {
         val name = file.name
-        if (!validRestoreName(name)) throw PairProblem("Invalid filename. Refresh the folder.")
+        if (!validRelative(name)) throw PairProblem("Invalid filename. Refresh the folder.")
         val key = name.lowercase()
         val copies = byName[key].orEmpty()
         if (seen.add(key) && copies.isEmpty()) continue
@@ -81,11 +81,11 @@ internal fun reviewConflicts(files: List<Entry>, local: List<LocalCopy>,
         var match = if (first == null) Match.UNKNOWN else compare(file, first)
         snapshot[key] = copies
         if (match != Match.IDENTICAL) {
-            val dot = name.lastIndexOf('.').takeIf { it > 0 } ?: name.length
+            val dot = name.lastIndexOf('.').takeIf { it > name.lastIndexOf('/') } ?: name.length
             var i = 1
             while (true) {
                 val candidate = name.take(dot) + " (HomeCloud ${i++})" + name.drop(dot)
-                if (!validRestoreName(candidate)) break
+                if (!validRelative(candidate)) break
                 val next = candidate.lowercase()
                 if (used.add(next)) {
                     alternatives[name] = candidate

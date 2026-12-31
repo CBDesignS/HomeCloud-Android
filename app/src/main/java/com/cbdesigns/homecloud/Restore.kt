@@ -29,16 +29,53 @@ private fun mime(name: String) = MimeTypeMap.getSingleton()
 internal fun validRestoreName(name: String) = name.isNotBlank() && !name.startsWith('.') &&
     name.toByteArray().size <= 255 && name.none { it in "/\\:" || it.isISOControl() }
 
-private fun ContentResolver.localFiles(tree: Uri?): List<LocalCopy> {
+private fun downloadsPath(relative: String) = Environment.DIRECTORY_DOWNLOADS + "/HomeCloud/" +
+    if (relative.isEmpty()) "" else "$relative/"
+
+// Resolve exact child names under the grant. The review pass never creates directories.
+private fun ContentResolver.resolveFolder(tree: Uri, relative: String, create: Boolean): Uri? {
+    require(validFolder(relative))
+    var current = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+    if (relative.isEmpty()) return current
+    for (segment in relative.split('/')) {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getDocumentId(current))
+        val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE)
+        val cursor = query(children, columns, null, null, null) ?: throw IOException("Cannot list folder")
+        var next: Uri? = null
+        cursor.use {
+            if (it.extras.getBoolean(DocumentsContract.EXTRA_LOADING) || it.extras.containsKey(DocumentsContract.EXTRA_ERROR))
+                throw PairProblem("Folder listing incomplete. Try again.")
+            while (it.moveToNext()) {
+                val found = it.getString(1)
+                if (!segment.equals(found, true)) continue
+                if (segment != found || next != null || it.getString(2) != Document.MIME_TYPE_DIR)
+                    throw PairProblem("Folder conflict at $segment. Choose another location.")
+                next = DocumentsContract.buildDocumentUriUsingTree(tree, it.getString(0))
+            }
+        }
+        if (next == null && !create) return null
+        current = next ?: DocumentsContract.createDocument(this, current, Document.MIME_TYPE_DIR, segment)
+            ?: throw PairProblem("Cannot create subfolder $segment.")
+        if (next == null) {
+            query(current, arrayOf(Document.COLUMN_DISPLAY_NAME), null, null, null)?.use {
+                if (!it.moveToFirst() || it.getString(0) != segment) throw PairProblem("Provider changed the folder name.")
+            } ?: throw IOException("Cannot confirm new folder")
+        }
+    }
+    return current
+}
+
+private fun ContentResolver.localFiles(tree: Uri?, relative: String): List<LocalCopy> {
     val rows = mutableListOf<LocalCopy>()
     val cursor = if (tree != null) {
-        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        val folder = resolveFolder(tree, relative, false) ?: return emptyList()
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getDocumentId(folder))
         query(children, arrayOf(Document.COLUMN_DISPLAY_NAME, Document.COLUMN_DOCUMENT_ID,
             Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED), null, null, null)
     } else if (Build.VERSION.SDK_INT >= 29) {
         query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME,
             MediaStore.MediaColumns._ID, MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED),
-            "relative_path = ? AND is_pending = 0", arrayOf(Environment.DIRECTORY_DOWNLOADS + "/HomeCloud/"), null)
+            "relative_path = ? AND is_pending = 0", arrayOf(downloadsPath(relative)), null)
     } else null
     if (cursor == null) throw IOException("Folder unavailable")
     cursor.use {
@@ -48,7 +85,7 @@ private fun ContentResolver.localFiles(tree: Uri?): List<LocalCopy> {
             val uri = if (tree != null) DocumentsContract.buildDocumentUriUsingTree(tree, it.getString(1))
                 else if (Build.VERSION.SDK_INT >= 29) android.content.ContentUris.withAppendedId(
                     MediaStore.Downloads.EXTERNAL_CONTENT_URI, it.getLong(1)) else error("Downloads unavailable")
-            rows.add(LocalCopy(it.getString(0), uri.toString(), if (it.isNull(2)) null else it.getLong(2),
+            rows.add(LocalCopy(if (relative.isEmpty()) it.getString(0) else "$relative/${it.getString(0)}", uri.toString(), if (it.isNull(2)) null else it.getLong(2),
                 if (it.isNull(3)) null else it.getLong(3)))
         }
     }
@@ -61,11 +98,11 @@ private fun ContentResolver.writeNew(uri: Uri, write: (OutputStream) -> Unit) {
 }
 
 @RequiresApi(29)
-private fun ContentResolver.download(name: String, job: Job, publishing: () -> Unit, write: (Uri) -> Unit) {
+private fun ContentResolver.download(relative: String, name: String, job: Job, publishing: () -> Unit, write: (Uri) -> Unit) {
     val values = ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, name)
         put(MediaStore.MediaColumns.MIME_TYPE, mime(name))
-        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/HomeCloud/")
+        put(MediaStore.MediaColumns.RELATIVE_PATH, downloadsPath(relative))
         put(MediaStore.MediaColumns.IS_PENDING, 1)
     }
     val uri = insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
@@ -83,8 +120,7 @@ private fun ContentResolver.download(name: String, job: Job, publishing: () -> U
     }
 }
 
-private fun ContentResolver.restore(tree: Uri, name: String, job: Job, publishing: () -> Unit, write: (Uri) -> Unit) {
-    val folder = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+private fun ContentResolver.restore(folder: Uri, name: String, job: Job, publishing: () -> Unit, write: (Uri) -> Unit) {
     // Never open a destination by its final name for writing. Publish only a completed document.
     val temp = DocumentsContract.createDocument(this, folder, "application/octet-stream",
         "homecloud-${UUID.randomUUID()}.part") ?: throw IOException("Cannot create temporary file")
@@ -161,8 +197,9 @@ internal class Restore(private val app: CloudApp, private val scope: CoroutineSc
                     val client = LibraryClient(restoreServer(app.prefs))
                     val id = previous.destination
                     previous.verifyOwner(client.recoveryOwner, id)
-                    val listing = loadListing(client.page(id, "date", 0), true) {
-                        client.page(id, "date", it)
+                    val relative = previous.files.first().name.substringBeforeLast('/', "")
+                    val listing = loadListing(client.page(id, "date", 0, relative), true) {
+                        client.page(id, "date", it, relative)
                     }
                     val check = previous.compare(listing.files)
                     val exclusions = check.excluded + check.files.filter { only != null && it.name !in only }.map { it.name }
@@ -252,11 +289,13 @@ internal class Restore(private val app: CloudApp, private val scope: CoroutineSc
         comparison = scope.launch {
             try {
                 val checked = withContext(Dispatchers.IO) {
-                    val label = if (tree == null) "Downloads/HomeCloud" else
+                    val relative = restoreFolder(selected)
+                    val rootLabel = if (tree == null) "Downloads/HomeCloud" else
                         DocumentsContract.getTreeDocumentId(tree).substringAfter(':').ifBlank { "chosen folder" }
+                    val label = if (relative.isEmpty()) rootLabel else "$rootLabel/$relative"
                     val job = coroutineContext.job
                     val resolver = app.contentResolver
-                    val review = reviewConflicts(selected, resolver.localFiles(tree)) { file, local ->
+                    val review = reviewConflicts(selected, resolver.localFiles(tree, relative)) { file, local ->
                         job.ensureActive()
                         request.client.compare(request.destination, file, local, job) {
                             resolver.openInputStream(Uri.parse(local.uri))
@@ -298,7 +337,8 @@ internal class Restore(private val app: CloudApp, private val scope: CoroutineSc
             var recheck = false
             try {
                 withContext(Dispatchers.IO) {
-                    val local = resolver.localFiles(tree).groupBy { it.name.lowercase() }
+                    val relative = restoreFolder(plan.files)
+                    val local = resolver.localFiles(tree, relative).groupBy { it.name.lowercase() }
                     val changed = checked.review.snapshot.any { (key, prior) -> local[key].orEmpty() != prior } ||
                         plan.files.any { it.name !in plan.skips && (plan.renamed[it.name] ?: it.name).lowercase() in local }
                     if (changed || plan.copy(free = freeSpace(tree)).insufficient) {
@@ -313,6 +353,8 @@ internal class Restore(private val app: CloudApp, private val scope: CoroutineSc
                         throw PairProblem("Cannot save restore progress. Check free storage on the phone.")
                     }
                     val started = android.os.SystemClock.elapsedRealtime()
+                    val parent = if (tree != null && count > 0)
+                        checkNotNull(resolver.resolveFolder(tree, relative, true)) else null
                     batch.run(job) { file, index, done ->
                         progress = Progress(file.name, index, count, done, total)
                         var received = 0L
@@ -327,15 +369,15 @@ internal class Restore(private val app: CloudApp, private val scope: CoroutineSc
                             }
                         }
                         val publishing = { marks.beforePublish(file.name) }
-                        val name = plan.renamed[file.name] ?: file.name
+                        val name = (plan.renamed[file.name] ?: file.name).substringAfterLast('/')
                         val save: (Uri) -> Unit = { uri ->
                             checkedCopy(file, job, { writer -> resolver.writeNew(uri, writer) },
                                 { resolver.openInputStream(uri) }, copy) {
                                 progress = Progress("Verifying • ${file.name}", index, count, done + received, total)
                             }
                         }
-                        if (tree != null) resolver.restore(tree, name, job, publishing, save)
-                        else if (Build.VERSION.SDK_INT >= 29) resolver.download(name, job, publishing, save)
+                        if (tree != null) resolver.restore(checkNotNull(parent), name, job, publishing, save)
+                        else if (Build.VERSION.SDK_INT >= 29) resolver.download(relative, name, job, publishing, save)
                         else throw IOException("Choose a phone folder.")
                         marks.saved(file.name)
                     }

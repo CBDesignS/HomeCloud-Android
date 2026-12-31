@@ -46,7 +46,7 @@ internal fun filterFiles(files: List<Entry>, search: String, type: String, sort:
     val possible = if (type == "Possible copies") possibleCopies(files) else emptySet()
     val needle = search.trim()
     val matches = files.filter {
-        it.name.contains(needle, ignoreCase = true) && when (type) {
+        it.name.substringAfterLast('/').contains(needle, ignoreCase = true) && when (type) {
             "All files" -> true
             "Possible copies" -> it.name in possible
             "Photos" -> it.kind == "image"

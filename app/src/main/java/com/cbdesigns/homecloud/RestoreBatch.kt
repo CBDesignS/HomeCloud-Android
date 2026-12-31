@@ -20,7 +20,7 @@ internal fun planRestore(files: List<Entry>, existing: Set<String>?, free: Long?
     val names = existing?.mapTo(hashSetOf()) { it.lowercase() }
     val skips = hashSetOf<String>()
     for (file in files) {
-        if (!validRestoreName(file.name)) throw PairProblem("Invalid filename. Refresh the folder.")
+        if (!validRelative(file.name)) throw PairProblem("Invalid filename. Refresh the folder.")
         if (names != null && !names.add(file.name.lowercase())) skips.add(file.name)
     }
     return RestorePlan(files, skips, free?.takeIf { it >= 0 })

@@ -70,7 +70,7 @@ internal class RestoreJournal(private val directory: File) {
                 val name = input.readUTF()
                 val size = input.readLong()
                 val version = input.readUTF()
-                check(status in waiting..complete && size >= 0 && validRestoreName(name))
+                check(status in waiting..complete && size >= 0 && validRelative(name))
                 if (status != complete) files.add(QueuedFile(name, size, version, status == publishing))
             }
             check(input.filePointer == input.length())

@@ -33,6 +33,18 @@ private fun details(file: Entry): String {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun Library(dest: Destination, client: LibraryClient, restore: Restore, close: () -> Unit) {
+    var folder by remember(dest.id) { mutableStateOf("") }
+    key(folder) {
+        FolderView(dest, client, restore, folder, { folder = it }) {
+            if (folder.isEmpty()) close() else folder = folder.substringBeforeLast('/', "")
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FolderView(dest: Destination, client: LibraryClient, restore: Restore, folder: String,
+    enter: (String) -> Unit, close: () -> Unit) {
     var selecting by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf<Set<Entry>>(emptySet()) }
     var selectingAll by remember { mutableStateOf(false) }
@@ -69,9 +81,9 @@ internal fun Library(dest: Destination, client: LibraryClient, restore: Restore,
         try {
             val cached = raw
             val (listing, visible) = withContext(Dispatchers.IO) {
-                val first = cached ?: client.page(dest.id, "date", 0)
+                val first = cached ?: client.page(dest.id, "date", 0, folder)
                 val all = if (filtered || offset > 0)
-                    loadListing(first, filtered) { client.page(dest.id, "date", it) }
+                    loadListing(first, filtered) { client.page(dest.id, "date", it, folder) }
                 else first
                 val view = if (filtered) {
                     val files = filterFiles(all.files, search, type, order)
@@ -98,7 +110,7 @@ internal fun Library(dest: Destination, client: LibraryClient, restore: Restore,
             val current = result ?: return@LaunchedEffect
             // Filtered views are already complete. Only an unfiltered view can have more pages.
             val complete = withContext(Dispatchers.IO) {
-                loadListing(current, true) { client.page(dest.id, "date", it) }
+                loadListing(current, true) { client.page(dest.id, "date", it, folder) }
             }
             if (!filtered) raw = complete
             result = complete
@@ -136,6 +148,7 @@ internal fun Library(dest: Destination, client: LibraryClient, restore: Restore,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (selecting) TextButton({ clearSelection() }) { Text("Cancel") }
             }
+            if (!selecting && folder.isNotEmpty()) Note(folder.replace("/", " / "))
             if (!selecting) Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     result?.let {
@@ -194,7 +207,16 @@ internal fun Library(dest: Destination, client: LibraryClient, restore: Restore,
                     contentPadding = PaddingValues(bottom = 30.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (error != null || data?.total == 0) item(span = { GridItemSpan(maxLineSpan) }) {
+                    if (!selecting && search.isEmpty() && type == types.first()) items(data?.folders.orEmpty(), key = { "folder:$it" },
+                        span = { GridItemSpan(maxLineSpan) }) { child ->
+                        Row(Modifier.fillMaxWidth().clickable { enter(child) }.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Glyph(Mark.Folder)
+                            Text(child.substringAfterLast('/'), Modifier.weight(1f).padding(horizontal = 12.dp))
+                            Text("›")
+                        }
+                    }
+                    if (error != null || data?.total == 0 && (search.isNotEmpty() || type != types.first() || data.folders.isEmpty())) item(span = { GridItemSpan(maxLineSpan) }) {
                         Panel { Item(Mark.Folder, when {
                             error != null -> "Folder unavailable"
                             filtered -> "No matching files"
@@ -215,12 +237,12 @@ internal fun Library(dest: Destination, client: LibraryClient, restore: Restore,
                         Box {
                         if (grid) Column(tile) {
                             Artwork(file, client, false, Modifier.fillMaxWidth().aspectRatio(1f))
-                            Text(file.name, Modifier.padding(8.dp), fontSize = 12.sp, minLines = 2, maxLines = 2,
+                            Text(file.name.substringAfterLast('/'), Modifier.padding(8.dp), fontSize = 12.sp, minLines = 2, maxLines = 2,
                                 lineHeight = 16.sp, overflow = TextOverflow.Ellipsis)
                         } else Row(tile.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Artwork(file, client, false, Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)))
                             Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                Text(file.name, fontWeight = FontWeight.SemiBold)
+                                Text(file.name.substringAfterLast('/'), fontWeight = FontWeight.SemiBold)
                                 Note(details(file))
                             }
                         }

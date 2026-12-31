@@ -50,7 +50,7 @@ internal class TransferHistory(val trigger: String) {
 
     fun start(rule: Rule) {
         active = rule.id
-        rules.getOrPut(rule.id) { RuleTotal(rule.id, rule.name + " → " + rule.label) }
+        rules.getOrPut(rule.id) { RuleTotal(rule.id, rule.name + " → " + rule.targetLabel()) }
     }
 
     fun checking(rule: Rule, file: Source?) {

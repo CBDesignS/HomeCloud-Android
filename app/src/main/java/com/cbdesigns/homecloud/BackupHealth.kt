@@ -155,7 +155,7 @@ internal fun HealthDialog(health: BackupHealth) {
         title = { Text("Verify files") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("${rule.name} → ${rule.label}", style = MaterialTheme.typography.titleMedium)
+                Text("${rule.name} → ${rule.targetLabel()}", style = MaterialTheme.typography.titleMedium)
                 if (health.running) LinearProgressIndicator(progress = { health.fraction }, modifier = Modifier.fillMaxWidth())
                 if (health.status.isNotBlank()) Text(health.status)
                 if (health.running) {
