@@ -124,7 +124,10 @@ internal class Diagnostics(private val app: CloudApp, private val scope: Corouti
                 add("NAS", "Certificate and device verified")
                 val allowed = withContext(Dispatchers.IO) { destinations(server, checkAccess = true) }
                 val history = device.getJSONObject("rules")
-                allowed.forEach { add(it.label, it.accessSummary, !it.available) }
+                allowed.forEach {
+                    val low = it.usage?.low == true
+                    add(it.label, it.accessSummary + if (low) " · Low drive space" else "", !it.available || low)
+                }
                 val ids = allowed.filter { it.available }.map { it.id }.toSet()
                 val denied = rules.count { it.destination !in ids }
                 add("Destinations", "${allowed.size} allowed • $denied unavailable rules", denied > 0)
