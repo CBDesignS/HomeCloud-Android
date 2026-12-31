@@ -122,9 +122,10 @@ internal class Diagnostics(private val app: CloudApp, private val scope: Corouti
                 val device = withContext(Dispatchers.IO) { request(server, "device") }
                 check(device.getString("device_id") == server.getString("device_id"))
                 add("NAS", "Certificate and device verified")
-                val allowed = withContext(Dispatchers.IO) { destinations(server) }
+                val allowed = withContext(Dispatchers.IO) { destinations(server, checkAccess = true) }
                 val history = device.getJSONObject("rules")
-                val ids = allowed.map { it.id }.toSet()
+                allowed.forEach { add(it.label, it.accessSummary, !it.available) }
+                val ids = allowed.filter { it.available }.map { it.id }.toSet()
                 val denied = rules.count { it.destination !in ids }
                 add("Destinations", "${allowed.size} allowed • $denied unavailable rules", denied > 0)
                 rules.forEachIndexed { i, rule ->

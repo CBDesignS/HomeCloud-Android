@@ -104,7 +104,7 @@ class Pairing(app: Application) : AndroidViewModel(app) {
                 paired = true
                 name = active.getString("name")
                 address = active.getString("url")
-                folders = withContext(Dispatchers.IO) { destinations(active) }
+                folders = withContext(Dispatchers.IO) { destinations(active, checkAccess = true) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

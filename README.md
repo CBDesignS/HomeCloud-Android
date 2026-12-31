@@ -2,7 +2,17 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**HomeCloud v0.2.13 · Public Beta · Android 8 or later · Build 37**
+**HomeCloud v0.2.14 · Public Beta · Android 8 or later · Build 38**
+
+## Guided setup
+
+1. Open the NAS setup link or enter the temporary setup code.
+2. Name the server and create the HomeCloud administrator login.
+3. Select **Set up storage**. On an existing server, open **Storage Settings → Open setup guide**. Browse mounted NAS folders, name each one and check permissions and free space. Save to continue.
+4. In **Devices**, select the folders for this phone. Grant subfolder access if needed. Generate the pairing QR and scan it from HomeCloud on the same network.
+5. Check each folder on the phone. Create your first rule and try a small backup and restore before enabling automatic transfers. Existing phones can refresh destinations without pairing again.
+
+The phone asks for permission information on refresh and in diagnostics. This check writes no files. Older servers show unknown permissions and still allow browsing. Use Docker v0.2.14 for permission details. The separate transfer test writes test files.
 
 [What changed and known limits](RELEASE_NOTES.md) · [Report a security concern](SECURITY.md) · [Third-party notices](app/src/main/assets/THIRD_PARTY_NOTICES.txt)
 
@@ -330,6 +340,7 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 | 0.2.11 | NAS folder selection and creation, opt-in subfolders, per-device permissions, folder navigation and relative paths for backup, verification and restore |
 | 0.2.12 | Read-only folder breadcrumbs, folder totals, recursive search, media timeline, details and thumbnail caching |
 | 0.2.13 | Individual backup schedules, overnight windows, charging preferences and deferred large files |
+| 0.2.14 | Guided NAS setup, per-folder permissions and first backup rule guidance |
 
 Remote access is a future feature.
 
