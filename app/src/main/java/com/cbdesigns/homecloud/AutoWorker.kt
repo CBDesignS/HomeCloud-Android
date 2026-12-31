@@ -54,11 +54,26 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val pending = schedule.media.pending
         if (mediaWork && (!schedule.media.enabled || !schedule.media.eligible || pending == 0L))
             return@withContext Result.success()
-        val rules = automaticRules(options, app.rules.items).filter { !mediaWork || it.mediaTriggerRule() }
-        if (rules.isEmpty() || !schedule.active) return@withContext Result.success()
-        schedule.restoreIfNeeded()
+        if (!schedule.active) return@withContext Result.success()
         val arrival = inputData.getBoolean("arrival", false)
+        val retryWork = inputData.getBoolean("explicitRetry", false)
+        val chargeWork = inputData.getBoolean("chargingWork", false)
+        val targetId = inputData.getString("target")
         if (arrival && !options.arrival) return@withContext Result.success()
+        val candidates = app.rules.items.filter { eligibleTrigger(it, targetId, mediaWork, arrival, retryWork) }
+        if (targetId != null) {
+            val selected = candidates.singleOrNull() ?: return@withContext Result.success()
+            if (chargeWork) {
+                if (targetId !in schedule.waiting) return@withContext Result.success()
+            } else {
+                if (!selected.timing.custom) return@withContext Result.success()
+                if (runAttemptCount == 0) schedule.armRule(selected)
+            }
+        }
+        val now = java.time.ZonedDateTime.now()
+        val inWindow = candidates.filter { it.timing.open(now) }
+        if (inWindow.isEmpty()) return@withContext Result.success()
+        schedule.restoreIfNeeded()
         val network = schedule.network()
         if (network == null) {
             // Android can withdraw background network access between the
@@ -70,7 +85,7 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             schedule.report("Waiting for Wi-Fi", "wifi")
             return@withContext Result.success()
         }
-        if (pending == 0L && schedule.shouldSkip(network, arrival, inputData.getBoolean("explicitRetry", false)))
+        if (targetId == null && pending == 0L && schedule.shouldSkip(network, arrival, retryWork))
             return@withContext Result.success()
         if (manual.running || app.restoring || app.testing) return@withContext Result.retry()
         val battery = app.getSystemService(BatteryManager::class.java)
@@ -79,7 +94,20 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             schedule.report(if (options.charging && !battery.isCharging) "Waiting for charging" else "Waiting for battery ≥ ${options.threshold}%", "power")
             return@withContext Result.success()
         }
+        val rules = inWindow.filter { rule ->
+            val wait = rule.timing.charging && !battery.isCharging
+            if (wait) schedule.waitForCharge(rule)
+            !wait
+        }
+        if (rules.isEmpty()) {
+            schedule.report("Waiting for charging • " + inWindow.joinToString { it.name }, "power")
+            return@withContext Result.success()
+        }
+        val completed = mutableSetOf<String>()
+        var deferredFiles = 0
         val trigger = when {
+            chargeWork -> "Charging"
+            targetId != null -> "Rule schedule"
             mediaWork -> "Media change"
             arrival -> "Wi-Fi"
             inputData.getBoolean("explicitRetry", false) -> "Retry"
@@ -122,14 +150,32 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                     reached = true
                     val resolver = app.contentResolver
                     for (rule in rules) {
+                        if (!rule.timing.open(java.time.ZonedDateTime.now())) continue
+                        if (rule.timing.charging && !battery.isCharging) {
+                            schedule.waitForCharge(rule)
+                            continue
+                        }
                         history.start(rule)
                         job.ensureActive()
                         if (schedule.network() != network) throw IOException("Wi-Fi changed")
                         try {
-                            val plan = withContext(io) {
+                            val powerPlan = withContext(io) {
                                 context.plan(rule) { target, previous -> scan(resolver, target, previous, job) }
+                                    .onPower(battery.isCharging)
                             }
-                            if (plan.files.isEmpty()) { history.finishRule(); continue }
+                            val plan = powerPlan.ready
+                            if (powerPlan.deferred > 0) {
+                                deferredFiles += powerPlan.deferred
+                                schedule.waitForCharge(rule)
+                            }
+                            if (plan.files.isEmpty()) {
+                                if (powerPlan.deferred == 0) {
+                                    schedule.charged(rule.id)
+                                    completed.add(rule.id)
+                                }
+                                history.finishRule()
+                                continue
+                            }
                             remainingFiles -= plan.files.size
                             for (file in plan.files) {
                                 if (remainingBytes < 0) break
@@ -175,6 +221,10 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                             uploaded += result.uploaded
                             skipped += result.skipped
                             conflicts += result.conflicts
+                            if (powerPlan.deferred == 0) {
+                                schedule.charged(rule.id)
+                                completed.add(rule.id)
+                            }
                         } catch (e: Exception) {
                             when (e) {
                                 is CancellationException -> throw e
@@ -190,26 +240,31 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 schedule.current = task
                 task.await()
             }
-            if (!mediaWork) schedule.checked(network, issue == null)
-            if (pending != 0L && issue == null) schedule.media.confirm(pending)
+            if (!mediaWork && targetId == null) schedule.checked(network, issue == null)
+            schedule.mediaChecked(pending, completed)
             val stats = transferStats(app, sent, SystemClock.elapsedRealtime() - start, retries)
-            val summary = "$uploaded uploaded • $skipped identical • $conflicts conflicts kept separately • $stats"
+            val waiting = schedule.waiting.isNotEmpty()
+            val summary = "$uploaded uploaded • $skipped identical • $conflicts conflicts kept separately • $stats" +
+                if (deferredFiles > 0) " • $deferredFiles waiting for charging" else ""
             if (issue != null) {
                 val text = "$failed rule(s) incomplete • $summary • $issue"
                 schedule.report(text)
                 manual.recordRun(history, "Automatic • $text")
                 if (options.errors) notify(OUTCOME, "Check the Activity Log for incomplete rules.", true)
             } else if (uploaded + skipped > 0) {
-                schedule.report(summary, if (conflicts > 0) "conflict" else "ok")
+                schedule.report(summary, if (conflicts > 0) "conflict" else if (waiting) "partial" else "ok")
                 manual.recordRun(history, "$trigger • $summary", true)
                 if (options.successes) notify(OUTCOME, summary)
+            } else if (waiting) {
+                schedule.report(if (deferredFiles > 0) "$deferredFiles files waiting for charging" else "Waiting for charging", "power")
+                manual.message = ""
             } else {
                 schedule.report("Up to date • No new files found" + if (retries > 0) " • $retries retries" else "", "ok")
                 if (retries > 0) manual.recordRun(history, "Automatic • Connection recovered after $retries retries", showOnHome = false)
                 manual.message = ""
             }
             // KEEP may have coalesced another change while this scan was running.
-            if (mediaWork && issue == null && schedule.media.pending != 0L) Result.retry() else Result.success()
+            if (mediaWork && issue == null && schedule.media.pending != 0L && schedule.media.pending != pending) Result.retry() else Result.success()
         } catch (e: CancellationException) {
             if (!currentCoroutineContext().isActive) throw e
             history.interrupted("Stopped before confirmation.")

@@ -20,7 +20,8 @@ data class Rule(
     val since: Long = 0,
     val automatic: Boolean = false,
     val recursive: Boolean = false,
-    val nasFolder: String = ""
+    val nasFolder: String = "",
+    val timing: RuleTiming = RuleTiming()
 ) {
     fun needsNewCheckpoint(old: Rule) = old.nasFolder != nasFolder || old.recursive != recursive ||
         old.tree != tree || old.filter != filter || old.destination != destination || old.since != since
@@ -29,13 +30,13 @@ data class Rule(
     fun targetLabel(root: String = label) = destinationPath(root, nasFolder)
     fun json() = JSONObject().put("id", id).put("name", name).put("tree", tree)
         .put("filter", filter).put("destination", destination).put("label", label)
-        .put("start", start).put("since", since).put("automatic", automatic).put("recursive", recursive).put("nasFolder", nasFolder)
+        .put("start", start).put("since", since).put("automatic", automatic).put("recursive", recursive).put("nasFolder", nasFolder).put("timing", timing.json())
 
     companion object {
         fun read(o: JSONObject) = Rule(o.getString("id"), o.getString("name"),
             o.getString("tree"), o.getString("filter"), o.getString("destination"),
             o.getString("label"), o.getString("start"), o.getLong("since"), o.getBoolean("automatic"), o.optBoolean("recursive", false),
-            o.optString("nasFolder", "").also { require(validFolder(it)) })
+            o.optString("nasFolder", "").also { require(validFolder(it)) }, RuleTiming.read(o.optJSONObject("timing")))
     }
 }
 

@@ -1,12 +1,12 @@
 # HomeCloud privacy notice
 
-This describes Android 0.2.12 and its companion NAS service. Your NAS administrator controls the storage, access and retention of the files you send.
+This describes Android 0.2.13 and its companion NAS service. Your NAS administrator controls the storage, access and retention of the files you send.
 
 ## Data on your phone
 
 For interrupted transfers, HomeCloud keeps a recovery list in private app storage excluded from Android backups. It includes pairing identifiers, destination information, file names, sizes, versions and completion status. Clearing Activity leaves this list intact. Finish the transfer, discard the list on Home or forget the server to clear it.
 
-The camera reads a device invitation on the phone. The app stores the connection and device credential encrypted with an Android Keystore key. Folder permissions, rule settings, timestamps and up to 40 activity entries are kept locally. Backup, repair, download and restore details can include the trigger, rule and destination names, original filenames, sizes, modification times and transfer outcomes. Detailed lists stay in private app storage and are removed with their Activity entries. Activity does not store copies of your media. Treat activity and notifications as private because they may identify folders or files. HomeCloud requests exclusion of its internal app data from Android cloud backup and device transfer. Pair a replacement phone separately.
+The camera reads a device invitation on the phone. The app stores the connection and device credential encrypted with an Android Keystore key. Folder permissions, rule settings, local schedules, identifiers of rules waiting for charging, timestamps and up to 40 activity entries are kept locally. Backup, repair, download and restore details can include the trigger, rule and destination names, original filenames, sizes, modification times and transfer outcomes. Detailed lists stay in private app storage and are removed with their Activity entries. Activity does not store copies of your media. Treat activity and notifications as private because they may identify folders or files. HomeCloud requests exclusion of its internal app data from Android cloud backup and device transfer. Pair a replacement phone separately.
 
 Android's folder picker grants access to folders you select. Network status, scheduled work, wake locks, boot events, foreground services and optional notifications support background backups. You can turn off automatic backups and notification categories in Settings. Copies you download or restore are ordinary files outside app storage.
 

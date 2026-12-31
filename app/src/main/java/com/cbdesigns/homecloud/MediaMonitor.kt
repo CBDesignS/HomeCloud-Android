@@ -89,5 +89,5 @@ internal class MediaMonitor(private val app: CloudApp, private val prefs: Shared
     }
 }
 
-internal fun Rule.mediaTriggerRule() = automatic &&
+internal fun Rule.mediaTriggerRule() = automatic && timing.allowsEvents &&
     (filter == "Photos" || filter == "Videos" || filter == "Photos and videos")

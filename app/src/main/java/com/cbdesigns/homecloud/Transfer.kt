@@ -167,7 +167,7 @@ internal fun transfer(open: (Source) -> java.io.InputStream?, server: JSONObject
             val part = plan.files.subList(offset, end)
             // Never confirm a timestamp whose remaining files are in a later batch.
             val through = if (end == plan.files.size) plan.cutoff
-                else maxOf(checkpoint, plan.files[end].modified - 1)
+                else minOf(plan.cutoff, maxOf(checkpoint, plan.files[end].modified - 1))
             val rows = JSONArray()
             for (file in part) {
                 job.ensureActive()

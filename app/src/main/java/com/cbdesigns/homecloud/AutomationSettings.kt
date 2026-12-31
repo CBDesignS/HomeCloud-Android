@@ -36,19 +36,19 @@ internal fun backupHeadline(running: Boolean, wifi: Boolean, pending: Boolean,
 
 // Refresh only when the default connection or battery changes. Never poll the NAS.
 @Composable
-private fun backupConditions(schedule: Schedule): Pair<Boolean, String?> {
+private fun backupConditions(schedule: Schedule): Triple<Boolean, String?, Boolean> {
     val context = LocalContext.current
     val options = schedule.options
     val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
     val battery = context.getSystemService(android.os.BatteryManager::class.java)
-    fun snapshot(): Pair<Boolean, String?> {
+    fun snapshot(): Triple<Boolean, String?, Boolean> {
         val level = battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
         val wait = when {
             options.charging && !battery.isCharging -> "Waiting for charging"
             options.threshold > 0 && level < options.threshold -> "Waiting for battery ≥ ${options.threshold}%"
             else -> null
         }
-        return (schedule.network() != null) to wait
+        return Triple(schedule.network() != null, wait, battery.isCharging)
     }
     var conditions by remember(options) { mutableStateOf(snapshot()) }
     DisposableEffect(context, options) {
@@ -82,23 +82,57 @@ fun AutoStatus(state: Pairing) {
         Panel { Item(Mark.Cloud, "Automatic backups off", "Enable in Settings") }
         return
     }
-    val next by remember(schedule) { schedule.upcomingChecks() }.collectAsState(initial = null)
+    val planned by remember(schedule) { schedule.ruleChecks() }.collectAsState(initial = emptyMap())
+    val rules = automaticRules(options, state.rules.items)
+    val next = planned.values.filterNotNull().minOrNull()
+    var now by remember { mutableStateOf(java.time.ZonedDateTime.now()) }
+    LaunchedEffect(schedule, rules) {
+        if (rules.none { it.timing.custom }) return@LaunchedEffect
+        while (true) {
+            now = java.time.ZonedDateTime.now()
+            kotlinx.coroutines.delay(60_000L - System.currentTimeMillis() % 60_000L)
+        }
+    }
     val conditions = buildList {
-        if (options.arrival && !schedule.callbackError) add("On Wi-Fi connection")
-        add(options.frequency())
+        if (options.arrival && !schedule.callbackError && rules.any { it.timing.allowsEvents }) add("On Wi-Fi connection")
+        if (rules.any { !it.timing.custom }) add(options.frequency())
+        if (rules.any { it.timing.custom }) add("Custom schedules")
         if (options.charging) add("Charging only")
         if (options.threshold > 0) add("Battery ≥ ${options.threshold}%")
     }
-    val (wifi, power) = backupConditions(schedule)
+    val (wifi, power, charging) = backupConditions(schedule)
     val pending = schedule.media.pending != 0L
+    val windowWait = when {
+        rules.isEmpty() -> null
+        rules.none { it.timing.open(now) } -> "Waiting for a backup window"
+        !charging && rules.filter { it.timing.open(now) }.all { it.timing.charging } -> "Waiting for charging"
+        !charging && schedule.waiting.isNotEmpty() -> "Some backups waiting for charging"
+        else -> null
+    }
     val headline = backupHeadline(state.manual.running && state.manual.automatic, wifi, pending,
-        schedule.outcome, power, schedule.media.unavailable)
+        schedule.outcome, power ?: windowWait, schedule.media.unavailable)
     val details = buildList {
         if (pending && headline != "Media changes pending") add("Media changes pending")
         if (schedule.lastCheck.isNotEmpty()) add("Last successful automatic check • ${schedule.lastCheck}")
         add(if (count == 1) "1 automatic rule" else "$count automatic rules")
         add(conditions.joinToString(" • "))
-        next?.let {
+        for (rule in rules) {
+            val timing = rule.timing
+            val delayed = rule.id in schedule.waiting
+            if (!timing.custom && !timing.charging && !delayed && rules.none { it.timing.custom }) continue
+            val due = planned[if (timing.custom) rule.id else ""]
+            val text = when {
+                !timing.open(now) -> "Window opens " + timing.next(now).format(nextFormat)
+                !charging && timing.charging -> "Waiting for charging"
+                !charging && delayed -> "Large files waiting for charging"
+                delayed -> "Queued for charging check"
+                due == null -> "Waiting for Android"
+                due <= now.toInstant().toEpochMilli() -> "Due when conditions allow"
+                else -> java.time.Instant.ofEpochMilli(due).atZone(now.zone).format(nextFormat)
+            }
+            add(rule.name + " • " + text)
+        }
+        next?.takeIf { rules.none { rule -> rule.timing.custom } }?.let {
             val whenText = java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault())
                 .format(java.time.format.DateTimeFormatter.ofPattern("d MMM HH:mm"))
             add(if (it > System.currentTimeMillis()) "Next scheduled window • $whenText"
@@ -158,11 +192,11 @@ fun AutomationSettings(state: Pairing) {
         }) {
             Switch(media.enabled, media::observe, enabled = media.eligible || media.enabled)
         }
-        Item(Mark.Phone, "Only while charging", "Wait until the phone is charging.") {
+        Item(Mark.Phone, "Only while charging", "Applies to every automatic rule. Edit individual rules for more options.") {
             Switch(o.charging, { schedule.update(o.copy(charging = it)) })
         }
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Choice("Scheduled check", o.frequency(), labels) { index ->
+            Choice("Default scheduled check", o.frequency(), labels) { index ->
                 if (frequencies[index] == 1440) {
                     TimePickerDialog(context, { _, hour, min ->
                         schedule.update(o.copy(minutes = 1440, dailyMinute = hour * 60 + min))
