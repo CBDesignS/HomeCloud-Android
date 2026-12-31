@@ -75,6 +75,7 @@ fun BackupRules(state: Pairing) {
             DividerLine()
             Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Note(rule.filter + (if (rule.recursive) " • Includes subfolders" else "") + "  •  " + if (rule.start == all) all else "From " + displayTime(rule.since))
+                if (rule.automatic && rule.timing.summary().isNotBlank()) Note(rule.timing.summary())
                 if (issue != null) Text(issue, color = MaterialTheme.colorScheme.error)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Automatic backup", Modifier.weight(1f))
@@ -137,6 +138,8 @@ private fun RuleEditor(original: Rule?, choices: List<Destination>, store: RuleS
     var since by rememberSaveable { mutableLongStateOf(original?.since ?: 0L) }
     var recursive by rememberSaveable { mutableStateOf(original?.recursive ?: false) }
     var auto by rememberSaveable { mutableStateOf(original?.automatic ?: false) }
+    var timingJson by rememberSaveable { mutableStateOf((original?.timing ?: RuleTiming()).json().toString()) }
+    val timing = remember(timingJson) { RuleTiming.read(org.json.JSONObject(timingJson)) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -151,10 +154,12 @@ private fun RuleEditor(original: Rule?, choices: List<Destination>, store: RuleS
             name.isBlank() -> "Enter a rule name."
             tree.isBlank() -> "Choose a phone folder."
             dest == null -> "Choose a NAS folder."
+            auto && timing.custom && (timing.end - timing.start + 1440) % 1440 in 1..14 ->
+                "Choose a window of at least 15 minutes."
             mode == custom && since == 0L -> "Choose a date and time."
             else -> {
                 val rule = (original ?: Rule()).copy(name = name.trim(), tree = tree, filter = filter,
-                    destination = dest.id, label = dest.label, start = mode, since = since, automatic = auto, recursive = recursive, nasFolder = nasFolder)
+                    destination = dest.id, label = dest.label, start = mode, since = since, automatic = auto, recursive = recursive, nasFolder = nasFolder, timing = timing)
                 val index = original?.let { store.items.indexOf(it) } ?: store.items.size
                 if (store.save(rule)) {
                     close()
@@ -224,7 +229,11 @@ private fun RuleEditor(original: Rule?, choices: List<Destination>, store: RuleS
                     }
                     Note(if (enabled) "Automatic rules can upload over Wi-Fi without asking again."
                         else "Enable automatic backups in Settings to run this rule on Wi-Fi.")
-                    Note("Changing folder, filter, destination or start time starts a new backup history.")
+                    if (auto) RuleTimingEditor(timing, state.schedule.options) {
+                        timingJson = it.json().toString()
+                        error = null
+                    }
+                    Note("Changing the source, destination, filter or first backup date starts a fresh scan. Schedule changes keep your progress.")
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 OutlinedButton({ save(true) }, Modifier.fillMaxWidth()) { Text("Save & run this rule") }

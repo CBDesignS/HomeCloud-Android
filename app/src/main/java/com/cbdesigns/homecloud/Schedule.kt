@@ -23,6 +23,8 @@ class CloudApp : Application() {
 private const val JOIN = "homecloud.wifi"
 private const val WATCH = "homecloud.watch"
 private const val TIMER = "homecloud.periodic"
+private const val CHECKS = "homecloud.checks"
+private const val SPECIAL = "homecloud.perRule"
 private const val RETRY = "homecloud.retry"
 
 data class Options(
@@ -68,6 +70,51 @@ class Schedule(private val app: CloudApp, private val prefs: SharedPreferences) 
     private val manager get() = WorkManager.getInstance(app)
     private val cm get() = app.getSystemService(ConnectivityManager::class.java)
     private var listening = false
+    private val auto get() = automaticRules(options, app.rules.items)
+    private val eventChecks get() = options.arrival && auto.any { it.timing.allowsEvents }
+    internal var waiting by mutableStateOf(prefs.getStringSet("chargeQueue", emptySet()).orEmpty().toSet())
+        private set
+    private fun saveWaiting(ids: Set<String>) {
+        waiting = ids
+        prefs.edit().putStringSet("chargeQueue", ids).apply()
+    }
+    internal fun charged(id: String) {
+        if (id in waiting) saveWaiting(waiting - id)
+    }
+    internal fun waitForCharge(rule: Rule) {
+        if (rule !in auto || !active) return
+        if (rule.id !in waiting) saveWaiting(waiting + rule.id)
+        val work = OneTimeWorkRequestBuilder<AutoWorker>().addTag(SPECIAL)
+            .setConstraints(constraints(true))
+            .setInputData(workDataOf("target" to rule.id, "chargingWork" to true)).build()
+        manager.enqueueUniqueWork("homecloud.charge." + rule.id, ExistingWorkPolicy.KEEP, work)
+    }
+    internal fun armRule(rule: Rule) {
+        if (!active || !rule.timing.custom || rule !in auto) return
+        val now = java.time.ZonedDateTime.now()
+        val next = rule.timing.next(now)
+        val delay = java.time.Duration.between(now, next).toMillis().coerceAtLeast(1L)
+        val work = OneTimeWorkRequestBuilder<AutoWorker>().addTag(SPECIAL).addTag(CHECKS)
+            .addTag("rule:" + rule.id)
+            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+            .setConstraints(constraints(rule.timing.charging))
+            .setInputData(workDataOf("target" to rule.id)).build()
+        // The following slot has its own identity, so completing this job cannot cancel it.
+        manager.enqueueUniqueWork("homecloud.slot." + rule.id + "." + next.toEpochSecond(),
+            ExistingWorkPolicy.KEEP, work)
+    }
+
+    internal fun mediaChecked(sequence: Long, completed: Set<String>) {
+        if (sequence == 0L || sequence != media.pending) return
+        val all = auto.filter { it.mediaTriggerRule() }.map { it.id }
+        val done = if (prefs.getLong("mediaCheckedSeq", 0) == sequence)
+            prefs.getStringSet("mediaCheckedIds", emptySet()).orEmpty() + completed else completed
+        if (done.containsAll(all)) {
+            media.confirm(sequence)
+            prefs.edit().remove("mediaCheckedIds").remove("mediaCheckedSeq").apply()
+        } else prefs.edit().putLong("mediaCheckedSeq", sequence).putStringSet("mediaCheckedIds", done).apply()
+    }
+
     private val listener = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             if (needsCheck(network)) enqueue(false)
@@ -86,7 +133,7 @@ class Schedule(private val app: CloudApp, private val prefs: SharedPreferences) 
     }
     fun restoreIfNeeded() {
         media.restore()
-        if (!active || !options.arrival || listening) return
+        if (!active || !eventChecks || listening) return
         try {
             cm.registerNetworkCallback(wifi, listener, Handler(Looper.getMainLooper()))
             listening = true
@@ -99,7 +146,7 @@ class Schedule(private val app: CloudApp, private val prefs: SharedPreferences) 
 
     fun report(text: String, result: String = "attention") {
         outcome = result
-        if (result == "ok" || result == "conflict") {
+        if (result == "ok" || result == "conflict" || result == "partial") {
             lastCheck = LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMM HH:mm"))
             prefs.edit().putString("autoChecked", lastCheck).apply()
         }
@@ -127,17 +174,22 @@ class Schedule(private val app: CloudApp, private val prefs: SharedPreferences) 
         app.getSystemService(NotificationManager::class.java).cancelAll()
     }
 
-    fun nextCheck(): Long? = manager.getWorkInfosForUniqueWork(TIMER)
-        .get(4, TimeUnit.SECONDS).firstOrNull { !it.state.isFinished }?.nextScheduleTimeMillis
-        ?.takeIf { it > 0 && it != Long.MAX_VALUE }
+    private fun nextTime(work: List<WorkInfo>) = work.asSequence()
+        .filter { !it.state.isFinished && it.state != WorkInfo.State.RUNNING }
+        .map { it.nextScheduleTimeMillis }.filter { it > 0 && it != Long.MAX_VALUE }.minOrNull()
 
-    fun upcomingChecks() = manager.getWorkInfosForUniqueWorkFlow(TIMER).map { work ->
-        work.firstOrNull { !it.state.isFinished }?.nextScheduleTimeMillis
-            ?.takeIf { it > 0 && it != Long.MAX_VALUE }
+    fun nextCheck(): Long? = nextTime(manager.getWorkInfosByTag(CHECKS).get(4, TimeUnit.SECONDS))
+
+    fun upcomingChecks() = manager.getWorkInfosByTagFlow(CHECKS).map { nextTime(it) }
+
+    internal fun ruleChecks() = manager.getWorkInfosByTagFlow(CHECKS).map { jobs ->
+        jobs.filter { !it.state.isFinished }.groupBy { job ->
+            job.tags.firstOrNull { it.startsWith("rule:") }?.removePrefix("rule:") ?: ""
+        }.mapValues { nextTime(it.value) }
     }
 
-    private fun constraints(): Constraints {
-        val builder = Constraints.Builder().setRequiresCharging(options.charging)
+    private fun constraints(requireCharge: Boolean = false): Constraints {
+        val builder = Constraints.Builder().setRequiresCharging(options.charging || requireCharge)
         if (Build.VERSION.SDK_INT >= 28) builder.setRequiredNetworkRequest(wifi, NetworkType.CONNECTED)
         else builder.setRequiredNetworkType(NetworkType.CONNECTED)
         return builder.build()
@@ -147,6 +199,8 @@ class Schedule(private val app: CloudApp, private val prefs: SharedPreferences) 
         status = ""
         outcome = ""
         prefs.edit().remove("autoStatus").remove("autoOutcome").apply()
+        manager.cancelAllWorkByTag(SPECIAL)
+        saveWaiting(waiting.intersect(auto.filter { it.timing.largeMiB > 0 || it.timing.charging }.map { it.id }.toSet()))
         media.reconfigure()
         manager.cancelUniqueWork(JOIN)
         manager.cancelUniqueWork(RETRY)
@@ -162,16 +216,23 @@ class Schedule(private val app: CloudApp, private val prefs: SharedPreferences) 
             manager.cancelUniqueWork(TIMER)
             return
         }
-        val delay = if (options.minutes == 1440) dailyDelay(LocalDateTime.now(), options.dailyMinute)
-            else TimeUnit.MINUTES.toMillis(options.minutes.toLong())
-        val timer = PeriodicWorkRequestBuilder<AutoWorker>(options.minutes.toLong(), TimeUnit.MINUTES)
-            .setInitialDelay(delay, TimeUnit.MILLISECONDS).setConstraints(constraints()).build()
-        manager.enqueueUniquePeriodicWork(TIMER, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, timer)
-        if (options.arrival) {
+        for (rule in auto) {
+            if (rule.timing.custom) armRule(rule)
+            if (rule.id in waiting) waitForCharge(rule)
+        }
+        val defaults = auto.any { !it.timing.custom }
+        if (defaults) {
+            val delay = if (options.minutes == 1440) dailyDelay(LocalDateTime.now(), options.dailyMinute)
+                else TimeUnit.MINUTES.toMillis(options.minutes.toLong())
+            val timer = PeriodicWorkRequestBuilder<AutoWorker>(options.minutes.toLong(), TimeUnit.MINUTES)
+                .addTag(CHECKS).setInitialDelay(delay, TimeUnit.MILLISECONDS).setConstraints(constraints()).build()
+            manager.enqueueUniquePeriodicWork(TIMER, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, timer)
+        } else manager.cancelUniqueWork(TIMER)
+        if (eventChecks) {
             restoreIfNeeded()
             // If Android has reclaimed the process, the next Wi-Fi job compares
             // connection handles locally. No SSID lookup or repeated folder scan.
-            if (options.needsWatcher()) {
+            if (!defaults || options.needsWatcher()) {
                 val watch = PeriodicWorkRequestBuilder<AutoWorker>(15, TimeUnit.MINUTES)
                     .setInputData(workDataOf("arrival" to true))
                     .setInitialDelay(15, TimeUnit.MINUTES).setConstraints(constraints()).build()
@@ -219,7 +280,8 @@ class WifiReceiver : BroadcastReceiver() {
         val schedule = (context.applicationContext as CloudApp).schedule
         if (!schedule.options.enabled) return
         when (intent.action) {
-            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> schedule.configure()
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> schedule.configure()
             RETRY -> schedule.enqueue(true)
         }
     }

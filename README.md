@@ -2,7 +2,7 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**HomeCloud v0.2.12 · Public Beta · Android 8 or later · Build 36**
+**HomeCloud v0.2.13 · Public Beta · Android 8 or later · Build 37**
 
 [What changed and known limits](RELEASE_NOTES.md) · [Report a security concern](SECURITY.md) · [Third-party notices](app/src/main/assets/THIRD_PARTY_NOTICES.txt)
 
@@ -272,6 +272,18 @@ The dashboard shows when the next scheduled check becomes eligible. Android can 
 
 Turn on **Automatic backup** for the rules you want in **Backup rules**. Open **Settings → Enable automatic backups** and review the selected rules. The global setting starts off. Once enabled, selected rules upload without another review, including existing eligible files. Manual and automatic work share the same rule history. Turning off automatic backups leaves manual backups available.
 
+#### Schedule and charging for each rule
+
+Edit a rule, turn on **Automatic backup** and open **Schedule & power**. Existing rules keep **Use Settings**. The phone’s global automatic backup switch, Wi-Fi requirement, paired NAS, minimum battery and global charging restriction still apply. Timing and charging changes keep the existing backup checkpoint.
+
+- Choose 15 minutes, 30 minutes, hourly, every four hours or once per window. Pick the start days and local start and end times. With Monday selected, 22:00–06:00 continues into Tuesday morning. Identical times cover a full day from the chosen start. Leave at least 15 minutes for a shorter window.
+- A custom schedule starts at the next planned slot. Each window allows new automatic checks from its start until just before its end. Android can delay checks. A missed window waits for another allowed window. A transfer already in progress can finish.
+- To allow extra checks within a custom window, enable **Also allow Wi-Fi and media triggers** and the corresponding options in Settings. Otherwise a custom rule uses its schedule. The default rules keep their existing triggers.
+- **Only while charging** on a rule waits for charging before starting the rule. Alternatively, delay only files at or above 100, 250, 500 or 1,024 MiB. Smaller files can upload first. The checkpoint stays before the oldest deferred timestamp. Later scans may recheck those smaller files and skip identical copies. Charging checks require Wi-Fi and an open window.
+- Home shows upcoming checks and power waits. **Run this rule** and **Save & run this rule** are manual and can transfer large files on battery outside a scheduled window.
+
+For example, keep Camera Roll on **Use Settings** for Wi-Fi and media triggers, defer files of 250 MiB or more until charging, and run Music once overnight. No NAS update is required.
+
 **Back up on photo and video changes** is off by default. Enable automatic backups, **When Wi-Fi connects** and at least one automatic rule filtered to **Photos**, **Videos** or **Photos and videos**. Then turn on the switch in Settings. Android groups gallery changes, including edits and deletions, so a check may start after a delay. Only those three rule types run on this trigger. Audio and All accessible files keep their normal schedule.
 
 If away from home, a pending change can be picked up when Wi-Fi reconnects or by a scheduled check. Short automatic checks use regular background work. Above 64 files or 128 MiB per run, HomeCloud requests a foreground transfer. If Android denies the foreground service, the regular worker can continue with an eight-minute budget shared across the run. If time runs out, confirmed batches are saved. Open HomeCloud and run the rule manually to finish. The paired NAS, power limits and normal modification-time checkpoints still apply. An edit that preserves an old timestamp may need full verification. Deleting a local file never deletes a NAS copy.
@@ -317,6 +329,7 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 | 0.2.10 | Verify restored copies before publication, skip identical files and offer Keep both for conflicts |
 | 0.2.11 | NAS folder selection and creation, opt-in subfolders, per-device permissions, folder navigation and relative paths for backup, verification and restore |
 | 0.2.12 | Read-only folder breadcrumbs, folder totals, recursive search, media timeline, details and thumbnail caching |
+| 0.2.13 | Individual backup schedules, overnight windows, charging preferences and deferred large files |
 
 Remote access is a future feature.
 
