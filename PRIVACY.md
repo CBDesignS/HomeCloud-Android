@@ -41,3 +41,7 @@ Remove a rule to release its folder permission when no other rule uses it. **For
 ## Optional media triggers
 
 Android can signal gallery changes outside your chosen folders. The trigger stores a pending change number without recording gallery paths or URIs. Only automatic photo and video rules can upload in response. Scheduled checks remain independent.
+
+## Optional NAS recycle bin
+
+If the NAS administrator grants permission, file management sends the selected path and version or bin entry ID to the paired server. The server records operations with the device name and stores the file locally on the NAS until it is restored or permanently removed. After removal the server retains path, size, dates and a SHA-256 checksum to prevent automatic re-upload. Activity history may still contain the filename.

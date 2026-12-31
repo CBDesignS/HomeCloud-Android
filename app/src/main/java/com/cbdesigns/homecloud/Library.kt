@@ -125,6 +125,21 @@ private fun FolderView(dest: Destination, client: LibraryClient, restore: Restor
             selectionError = (e as? PairProblem)?.detail ?: "Could not select all files. Check Wi-Fi and refresh."
         } finally { selectingAll = false }
     }
+    var binOpen by remember { mutableStateOf(false) }
+    var removal by remember { mutableStateOf<Entry?>(null) }
+    if (dest.bin != null) {
+        if (binOpen) {
+            RecycleBin(client, dest, dest.bin) { binOpen = false; reload() }
+            return
+        }
+        removal?.let { file ->
+            MoveToBin(client, dest, file, dest.bin, { removal = null }) {
+                removal = null
+                selected = null
+                reload()
+            }
+        }
+    }
     val open = selected
     if (open != null) {
         val media = remember(result) { result.orEmptyFiles().filter { it.kind != "file" } }
@@ -137,7 +152,7 @@ private fun FolderView(dest: Destination, client: LibraryClient, restore: Restor
                     if (parent != folder) enter(parent) else {
                         recursive = false; timeline = false; search = ""; type = types.first(); offset = 0
                     }
-                }) else null) { selected = null }
+                }) else null, if (dest.bin != null) ({ removal = open }) else null) { selected = null }
         }
         return
     }
@@ -165,6 +180,15 @@ private fun FolderView(dest: Destination, client: LibraryClient, restore: Restor
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!selecting) TextButton({ info = true }, enabled = raw != null && !loading) { Text("Folder info") }
                 if (selecting) TextButton({ clearSelection() }) { Text("Cancel") }
+            }
+            if (dest.bin != null) {
+                if (!selecting) TextButton({ binOpen = true }, Modifier.fillMaxWidth()) {
+                    Text("Recycle bin · " + dest.label)
+                } else if (picked.size == 1 && !selectingAll) {
+                    TextButton({ removal = picked.singleOrNull() }, Modifier.fillMaxWidth()) {
+                        Text("Move NAS file to bin", color = MaterialTheme.colorScheme.error)
+                    }
+                }
             }
             if (!selecting && folder.isNotEmpty()) Breadcrumbs(dest.label, folder, enter)
             if (!selecting) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -325,7 +349,7 @@ private fun Artwork(file: Entry, client: LibraryClient, large: Boolean, modifier
 }
 
 @Composable
-private fun Viewer(file: Entry, client: LibraryClient, save: () -> Unit, position: Int, count: Int, move: (Int) -> Unit, openParent: (() -> Unit)?, close: () -> Unit) {
+private fun Viewer(file: Entry, client: LibraryClient, save: () -> Unit, position: Int, count: Int, move: (Int) -> Unit, openParent: (() -> Unit)?, removeFile: (() -> Unit)?, close: () -> Unit) {
     var showInfo by remember { mutableStateOf(false) }
     if (showInfo) MediaInfo(file, client) { showInfo = false }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().background(Color.Black)) {
@@ -349,6 +373,7 @@ private fun Viewer(file: Entry, client: LibraryClient, save: () -> Unit, positio
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(details(file), Modifier.padding(horizontal = 18.dp, vertical = 8.dp), color = Color.White)
+        if (removeFile != null) TextButton(removeFile, Modifier.fillMaxWidth()) { Text("Move NAS file to bin", color = Color.White) }
         Button(save, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) { Text("Save or restore") }
     }
 }

@@ -28,6 +28,9 @@ internal class LibraryClient(private val server: JSONObject) {
     fun compare(id: String, file: Entry, local: LocalCopy, job: kotlinx.coroutines.Job, open: () -> java.io.InputStream?) =
         compareLocal(server, id, file, local, job, open)
 
+    fun binCall(id: String, operation: String, data: JSONObject = JSONObject()): JSONObject =
+        request(server, "bin/$operation", data.put("destination_id", id))
+
     fun folders(id: String, path: String, offset: Int = 0): FolderPage {
         require(validFolder(path) && offset >= 0)
         val data = request(server, "folders?destination_id=" + encoded(id) + "&folder=" + encoded(path) + "&offset=$offset")

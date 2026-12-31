@@ -20,8 +20,10 @@ data class FolderUsage(val free: Long?, val total: Long?, val low: Boolean,
     ).joinToString("\n")
 }
 
+data class BinGrant(val days: Int, val purge: Boolean)
+
 data class Destination(val id: String, val label: String, val access: NasAccess? = null,
-                       val usage: FolderUsage? = null) {
+                       val usage: FolderUsage? = null, val bin: BinGrant? = null) {
     val available get() = access == null || (access.readable && access.writable)
     val accessSummary get() = when {
         access == null -> "Browse files · permissions unknown"
@@ -99,7 +101,7 @@ internal fun <T> connected(server: JSONObject, endpoint: String, action: (HttpsU
         http.instanceFollowRedirects = false
         http.useCaches = false
         http.connectTimeout = 8000
-        http.readTimeout = 15000
+        http.readTimeout = if (endpoint.startsWith("bin/")) 1_800_000 else 15000
         if (!pairing) http.setRequestProperty("Authorization", "Bearer " + server.getString("token"))
         return action(http)
     } finally { http.disconnect() }
@@ -132,6 +134,8 @@ internal fun request(server: JSONObject, endpoint: String, payload: JSONObject? 
         }
         val status = http.responseCode
         if (!pairing) checkTemporary(status)
+        if (endpoint.startsWith("bin/") && status == 409)
+            throw PairProblem("The file changed, its name is occupied or the bin is unavailable. Refresh and check the NAS.")
         if (endpoint == "folders" && status == 409)
             throw PairProblem("Name already taken or parent folder unavailable. Refresh and choose again.")
         if (endpoint == "folders" && status == 400)
@@ -183,6 +187,6 @@ fun destinations(server: JSONObject, checkAccess: Boolean = false): List<Destina
             FolderUsage(storage.optLong("free", -1L).takeIf { it >= 0 },
                 storage.optLong("total", -1L).takeIf { it > 0 }, storage.optBoolean("low"),
                 uploads?.optLong("files") ?: 0L, uploads?.optLong("size") ?: 0L)
-        })
+        }, row.optJSONObject("bin")?.let { BinGrant(it.getInt("days"), it.getBoolean("purge")) })
     }
 }

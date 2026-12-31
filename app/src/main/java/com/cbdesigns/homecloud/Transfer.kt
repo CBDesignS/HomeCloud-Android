@@ -201,7 +201,7 @@ internal fun transfer(open: (Source) -> java.io.InputStream?, server: JSONObject
                 progress("Checking ${plan.rule.name}", done, sent, totals)
                 val batch = request(server, if (repairs == null) "files/check" else "files/repair", JSONObject().put("rule_id", plan.rule.id)
                     .put("destination_id", plan.rule.destination).put("through_ms", through).put("files", rows)
-                    .put("paths", plan.rule.usesPaths).put("integrity", "sha256"))
+                    .put("paths", plan.rule.usesPaths).put("bin_aware", true).put("integrity", "sha256"))
                 if (batch.optString("integrity") != "sha256")
                     throw PairProblem("Update HomeCloud Docker for verified backups. No files in this batch were confirmed.")
                 val conflicts = batch.getJSONArray("conflicts")
@@ -214,7 +214,7 @@ internal fun transfer(open: (Source) -> java.io.InputStream?, server: JSONObject
                     job.ensureActive()
                     history?.checking(plan.rule, file)
                     when (statuses.getString(file.name)) {
-                        "exists" -> Unit
+                        "exists", "excluded" -> Unit
                         "upload" -> {
                             val endpoint = "files/upload?batch_id=${encode(key)}&name=${encode(file.name)}"
                             progress(file.name, done, sent, totals)

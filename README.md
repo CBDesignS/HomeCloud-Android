@@ -2,7 +2,20 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**HomeCloud v0.2.15 · Public Beta · Android 8 or later · Build 39**
+**HomeCloud v0.2.16 · Public Beta · Android 8 or later · Build 40**
+
+## Safe NAS file management
+
+1. Update both HomeCloud apps to v0.2.16. In the NAS dashboard, open **Devices**, expand a phone and grant **Move to bin and restore** only for the NAS folder you want. Save permissions. Permanent deletion is a separate permission and requires bin access. Both default to off.
+2. On Android, refresh folders and storage. Open a NAS folder, choose **Select**, pick one disposable file and tap **Move NAS file to bin**. You can also use the preview. Check the path before confirming. The phone copy is unchanged. Deleting a phone file never removes the NAS copy.
+3. Open **Recycle bin** for that destination. **Restore** puts the file back in its original NAS folder. If another file has taken its place, resolve the conflict on the NAS first. HomeCloud never overwrites it.
+4. With permanent deletion enabled, choose **Delete forever** and type **DELETE**. This cannot be undone in HomeCloud.
+
+Permissions apply to all files in the authorised area, including other devices’ files. Subfolder grants and separately mapped folders still apply. Start with Mobile Files. The NAS activity log records the device and file operation.
+
+**Retention and storage.** Storage Settings defaults to 30 days. Choose 1–365 days for new removals. Opening the bin triggers cleanup of up to ten expired entries per visit. Without a visit, expired files can remain on disk. The bin occupies drive space until cleanup or permanent deletion. Checking a large video can take time.
+
+**Backup protection.** HomeCloud records a checksum and path. Matching verified backups skip that file, even after expiry or permanent deletion. Different content at the same path can still back up. While the file is in the bin, use Restore. After permanent deletion, a deliberate full verification and repair can put the phone original back. Older clients may stop a batch containing a protected file until upgraded.
 
 ## Device and storage management
 
@@ -120,7 +133,7 @@ The rule filter uses the saved backup rule identity. Changing a rule's scope sta
 
 ### Browse files
 
-Tap a destination on Home to see the count and combined size of files directly inside it. Tap a folder to open it. Back returns to its parent. Tap a name in the path above the listing to jump to an ancestor. Search and totals default to the open folder. Browse in **Grid** or **List**, pull down to refresh or **Load more** after 100 files. **Previous** and **Next** move between loaded photos and videos in the current order. Other files show details. Browsing is read-only.
+Tap a destination on Home to see the count and combined size of files directly inside it. Tap a folder to open it. Back returns to its parent. Tap a name in the path above the listing to jump to an ancestor. Search and totals default to the open folder. Browse in **Grid** or **List**, pull down to refresh or **Load more** after 100 files. **Previous** and **Next** move between loaded photos and videos in the current order. Other files show details. File management is disabled until explicitly granted on the NAS.
 
 **Folder info** shows the current path, file count, combined file sizes and subfolder count before filters. These sizes describe file contents. The volume bar describes the entire filesystem.
 
@@ -350,6 +363,7 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 | 0.2.13 | Individual backup schedules, overnight windows, charging preferences and deferred large files |
 | 0.2.14 | Guided NAS setup, per-folder permissions and first backup rule guidance |
 | 0.2.15 | Device access controls, activity indicators, storage warnings and upload totals |
+| 0.2.16 | Optional NAS recycle bin, recovery, retention and backup protection |
 
 Remote access is a future feature.
 
