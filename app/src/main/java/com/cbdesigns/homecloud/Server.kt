@@ -20,10 +20,11 @@ data class FolderUsage(val free: Long?, val total: Long?, val low: Boolean,
     ).joinToString("\n")
 }
 
+data class BinTotal(val files: Long, val bytes: Long)
 data class BinGrant(val days: Int, val purge: Boolean)
 
 data class Destination(val id: String, val label: String, val access: NasAccess? = null,
-                       val usage: FolderUsage? = null, val bin: BinGrant? = null) {
+                       val usage: FolderUsage? = null, val bin: BinGrant? = null, val totals: BinTotal? = null) {
     val available get() = access == null || (access.readable && access.writable)
     val accessSummary get() = when {
         access == null -> "Browse files · permissions unknown"
@@ -177,7 +178,7 @@ fun exchange(qr: JSONObject): JSONObject {
 }
 
 fun destinations(server: JSONObject, checkAccess: Boolean = false): List<Destination> {
-    val rows = request(server, if (checkAccess) "destinations?access=1&storage=1" else "destinations").getJSONArray("destinations")
+    val rows = request(server, if (checkAccess) "destinations?access=1&storage=1&overview=1" else "destinations").getJSONArray("destinations")
     return List(rows.length()) {
         val row = rows.getJSONObject(it)
         Destination(row.getString("id"), row.getString("label"), row.optJSONObject("access")?.let {
@@ -187,6 +188,11 @@ fun destinations(server: JSONObject, checkAccess: Boolean = false): List<Destina
             FolderUsage(storage.optLong("free", -1L).takeIf { it >= 0 },
                 storage.optLong("total", -1L).takeIf { it > 0 }, storage.optBoolean("low"),
                 uploads?.optLong("files") ?: 0L, uploads?.optLong("size") ?: 0L)
-        }, row.optJSONObject("bin")?.let { BinGrant(it.getInt("days"), it.getBoolean("purge")) })
+        }, row.optJSONObject("bin")?.let { BinGrant(it.getInt("days"), it.getBoolean("purge")) },
+            row.optJSONObject("bin")?.let {
+                val count = it.optLong("files", -1)
+                val size = it.optLong("bytes", -1)
+                if (count >= 0 && size >= 0) BinTotal(count, size) else null
+            })
     }
 }

@@ -176,7 +176,7 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
 
                                 }
                                 !demo -> {
-                                    if (tab == 0 && pairing != null) Connection(pairing, setDemo, { tab = 1 }) { opened = it }
+                                    if (tab == 0 && pairing != null) Connection(pairing, setDemo, { tab = 1 }, { tab = 2 }) { opened = it }
                                     else if (tab == 1 && pairing != null) BackupRules(pairing)
                                     else if (pairing != null) ActivityList(pairing.manual)
                                 }
@@ -251,7 +251,7 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
 }
 
 @Composable
-private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit, goRules: () -> Unit, open: (String) -> Unit) {
+private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit, goRules: () -> Unit, goActivity: () -> Unit, open: (String) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         val contents = result.contents
@@ -288,6 +288,7 @@ private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit, goRules: () -
                 OutlinedButton(goRules, button, enabled = !state.busy) { Text("Create your first backup rule") }
             } else Note("No writable NAS folders. Check Storage Settings on the NAS, then refresh here.")
         }
+        if (state.rules.items.isNotEmpty()) Dashboard(state, goActivity, goRules)
         RecoveryPanel(state.restore, folders)
         if (state.rules.items.any { it.filter != "Audio" }) OriginalAccessPanel(onlyIfNeeded = true)
         if (folders != null || state.manual.running) ManualPanel(state)
@@ -308,6 +309,7 @@ private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit, goRules: () -
                                     modifier = Modifier.padding(start = 16.dp, top = 12.dp))
                             }
                             Item(Mark.Folder, folder.label, detail) { Glyph(Mark.Right) }
+                            StorageMeter(folder)
                         }
                     }
                 }

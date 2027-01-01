@@ -37,7 +37,7 @@ internal fun restoreServer(prefs: android.content.SharedPreferences): JSONObject
 
 class Pairing(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("connection", 0)
-    private val cloud = app as CloudApp
+    internal val cloud = app as CloudApp
     internal val restore = Restore(cloud, viewModelScope)
     internal val health = BackupHealth(cloud, viewModelScope)
     internal val diagnostics = Diagnostics(cloud, viewModelScope)
@@ -105,6 +105,7 @@ class Pairing(app: Application) : AndroidViewModel(app) {
                 name = active.getString("name")
                 address = active.getString("url")
                 folders = withContext(Dispatchers.IO) { destinations(active, checkAccess = true) }
+                cloud.reminders.review(folders)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

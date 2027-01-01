@@ -16,6 +16,7 @@ class CloudApp : Application() {
     var restoring by mutableStateOf(false)
     val prefs by lazy { getSharedPreferences("connection", MODE_PRIVATE) }
     internal val checksDb by lazy { CheckDatabase(this) }
+    internal val reminders by lazy { Reminders(this) }
     internal val checks by lazy { CheckQueue(this) }
     val schedule by lazy { Schedule(this, prefs) }
     val rules by lazy { RuleStore(this, prefs) { schedule.configure() } }
