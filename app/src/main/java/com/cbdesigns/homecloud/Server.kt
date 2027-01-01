@@ -101,7 +101,7 @@ internal fun <T> connected(server: JSONObject, endpoint: String, action: (HttpsU
         http.instanceFollowRedirects = false
         http.useCaches = false
         http.connectTimeout = 8000
-        http.readTimeout = if (endpoint.startsWith("bin/")) 1_800_000 else 15000
+        http.readTimeout = if (endpoint.startsWith("bin/") || endpoint.startsWith("files/digest?")) 1_800_000 else 15000
         if (!pairing) http.setRequestProperty("Authorization", "Bearer " + server.getString("token"))
         return action(http)
     } finally { http.disconnect() }

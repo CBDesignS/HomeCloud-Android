@@ -21,7 +21,7 @@ internal fun encoded(s: String) = URLEncoder.encode(s, "UTF-8")
 internal class LibraryClient(private val server: JSONObject) {
     val recoveryOwner: String get() = server.getString("sha256") + "/" + server.getString("device_id")
     private val workers = Semaphore(3)
-    private val cache by lazy { object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
+    private val cache by lazy { object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 10).coerceIn(8L shl 20, 32L shl 20).toInt()) {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
     } }
 
@@ -55,6 +55,27 @@ internal class LibraryClient(private val server: JSONObject) {
 
     fun index(id: String, folder: String, job: kotlinx.coroutines.Job): Page =
         readMediaIndex(server, id, folder, job)
+
+    fun digest(file: Entry): String {
+        val result = request(server, "files/digest?" + file.query)
+        check(result.getString("version") == file.version)
+        return result.getString("sha256").also { check(it.matches(Regex("[0-9a-f]{64}"))) }
+    }
+
+    fun coordinates(file: Entry): String? {
+        if (file.kind == "image") {
+            val row = request(server, "files/details?" + file.query + "&location=1")
+            if (!row.has("latitude") || !row.has("longitude")) return null
+            return coordinateText(row.getDouble("latitude"), row.getDouble("longitude"))
+        }
+        val reader = MediaMetadataRetriever()
+        try {
+            video(file).use { source ->
+                reader.setDataSource(source)
+                return videoCoordinates(reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION))
+            }
+        } finally { reader.release() }
+    }
 
     fun metadata(file: Entry): List<Pair<String, String>> = when (file.kind) {
         "image" -> photoDetails(request(server, "files/details?" + file.query))
@@ -124,7 +145,11 @@ internal class LibraryClient(private val server: JSONObject) {
             val mode = if (large) "large" else "thumb"
             connected(server, "files/preview?${file.query}&size=$mode") { http ->
                 if (http.responseCode != 200 || http.contentType != "image/jpeg") throw IOException()
-                http.inputStream.use { BitmapFactory.decodeStream(it) }
+                http.inputStream.use {
+                    val options = BitmapFactory.Options()
+                    if (!large) options.inPreferredConfig = Bitmap.Config.RGB_565
+                    BitmapFactory.decodeStream(it, null, options)
+                }
             }
         }
         if (bitmap != null && !large) cache.put(file.query, bitmap)

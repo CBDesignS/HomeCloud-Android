@@ -12,7 +12,7 @@ Android's folder picker grants access to folders you select. Network status, sch
 
 ## Data sent to your NAS
 
-Recursive browsing requests the authorised directory listing from the NAS. Filename matching runs on the phone. Opening photo details requests selected metadata, including camera and capture information when available. The details endpoint excludes GPS and device serial numbers. Originals can still contain location information. The phone and server cache thumbnails in memory only.
+Recursive browsing requests the authorised directory listing from the NAS. Filename matching runs on the phone. Opening photo details requests selected metadata, including camera and capture information when available. The details endpoint omits GPS by default and always excludes device serial numbers. Show coordinates requests embedded photo coordinates from the NAS or extracts video location on the phone. Coordinates are displayed locally without opening an external map. Originals can still contain location information. The phone and server cache thumbnails in memory only.
 
 Folder browsing sends the destination ID and relative folder path to the paired NAS. Creating a folder also sends its name and creates it immediately. Backup rules store the chosen NAS path on your phone. HomeCloud does not ask for Samba credentials. With **Include subfolders** enabled, file names include folder names relative to the selected source. These paths can appear in transfer history and recovery records. The NAS administrator grants access to subfolders separately for each phone and destination. That permission allows the phone to read existing files below that destination, including files from other phones.
 
@@ -47,3 +47,9 @@ Android can signal gallery changes outside your chosen folders. The trigger stor
 If the NAS administrator grants permission, file management sends the selected path and version or bin entry ID to the paired server. The server records operations with the device name and stores the file locally on the NAS until it is restored or permanently removed. After removal the server retains path, size, dates and a SHA-256 checksum to prevent automatic re-upload. Activity history may still contain the filename.
 
 With v0.2.17, the NAS keeps the latest 2,000 bin events across destinations, including device name or scheduled cleanup, file path, size, operation and time. Phones with bin access can see events within their permitted folders. Allowing backup again removes the matching exclusion. Activity records remain subject to the history limits.
+
+## Gallery preferences
+
+The phone stores tile size and favourites in private app preferences. Favourites use a hash of the pairing, destination, relative path, size and modification time. Unstar an item to remove its saved marker. Forgetting the server does not clear these markers, but a new pairing uses a different identifier. Clearing app data also removes preferences, pairing and rules.
+
+Exact copies requests SHA-256 checksums from the paired NAS for photos and videos of matching size. The phone groups the results in memory. No pictures, locations or checksums are sent to an external matching service.
