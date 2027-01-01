@@ -221,7 +221,8 @@ internal fun transfer(open: (Source) -> java.io.InputStream?, server: JSONObject
                             val result = open(file)?.use { input ->
                                 request(server, endpoint, size = file.size) { out ->
                                     var remaining = file.size
-                                    var last = System.nanoTime()
+                                    val uploadStart = System.nanoTime()
+                                    var last = uploadStart
                                     while (remaining > 0) {
                                         job.ensureActive()
                                         val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
@@ -232,7 +233,8 @@ internal fun transfer(open: (Source) -> java.io.InputStream?, server: JSONObject
                                         remaining -= count
                                         sent += count
                                         if (System.nanoTime() - last >= 200_000_000L) {
-                                            progress(file.name, done, sent, totals)
+                                            val timing = fileEstimate(file.size, remaining, System.nanoTime() - uploadStart)
+                                            progress(file.name + timing, done, sent, totals)
                                             last = System.nanoTime()
                                         }
                                     }
@@ -265,4 +267,14 @@ internal fun transfer(open: (Source) -> java.io.InputStream?, server: JSONObject
         history?.finishRule()
     }
     return totals
+}
+
+internal fun fileEstimate(size: Long, remaining: Long, nanos: Long): String {
+    if (remaining <= 0 || remaining >= size || nanos < 1_000_000_000L) return ""
+    val seconds = (nanos / 1e9 * remaining / (size - remaining)).toLong()
+    return when {
+        seconds < 5 -> ""
+        seconds < 60 -> " · about $seconds s left for this file"
+        else -> " · about ${(seconds + 30) / 60} min left for this file"
+    }
 }

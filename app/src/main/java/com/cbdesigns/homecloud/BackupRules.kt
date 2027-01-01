@@ -68,6 +68,7 @@ fun BackupRules(state: Pairing) {
             !readable -> "Paused • Edit to grant folder access again"
             state.folders == null -> "Paused • Waiting for server"
             dest == null -> "Paused • Choose another destination"
+            !dest.available -> "Check NAS folder access"
             else -> null
         }
         Panel {
@@ -77,6 +78,17 @@ fun BackupRules(state: Pairing) {
                 Note(rule.filter + (if (rule.recursive) " • Includes subfolders" else "") + "  •  " + if (rule.start == all) all else "From " + displayTime(rule.since))
                 if (rule.automatic && rule.timing.summary().isNotBlank()) Note(rule.timing.summary())
                 if (issue != null) Text(issue, color = MaterialTheme.colorScheme.error)
+                val queue = state.health.queue
+                val check = queue.state(rule.id)
+                if (check.isNotEmpty()) Note(when {
+                    check == "paused" -> "Background verification paused"
+                    queue.running == rule.id -> queue.progress
+                    else -> "Background verification queued"
+                })
+                val warning = queue.warning(rule)
+                if (warning.isNotBlank()) Text(warning, color = MaterialTheme.colorScheme.error)
+                val summary = queue.summary(rule.id)
+                if (summary.isNotBlank()) Note(summary)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Automatic backup", Modifier.weight(1f))
                     Switch(rule.automatic, { store.save(rule.copy(automatic = it)) }, enabled = rule.automatic || issue == null)
@@ -84,7 +96,7 @@ fun BackupRules(state: Pairing) {
                 OutlinedButton({ state.backup(rule) }, Modifier.fillMaxWidth(), enabled = issue == null) {
                     Text("Run this rule")
                 }
-                OutlinedButton({ state.health.show(rule) }, Modifier.fillMaxWidth(), enabled = issue == null) {
+                OutlinedButton({ state.health.show(rule) }, Modifier.fillMaxWidth(), enabled = issue == null || check.isNotEmpty()) {
                     Text("Verify files")
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

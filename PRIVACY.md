@@ -53,3 +53,9 @@ With v0.2.17, the NAS keeps the latest 2,000 bin events across destinations, inc
 The phone stores tile size and favourites in private app preferences. Favourites use a hash of the pairing, destination, relative path, size and modification time. Unstar an item to remove its saved marker. Forgetting the server does not clear these markers, but a new pairing uses a different identifier. Clearing app data also removes preferences, pairing and rules.
 
 Exact copies requests SHA-256 checksums from the paired NAS for photos and videos of matching size. The phone groups the results in memory. No pictures, locations or checksums are sent to an external matching service.
+
+## Verification cache
+
+The phone stores recent SHA-256 checksums, check times and hashed file identifiers in a private local database. Identifiers incorporate the rule, original access state, Android version, URI, relative name, MIME type, size and modification time. Checks reopen the source before reusing a hash. Entries are eligible for reuse for 24 hours. Older entries and entries beyond the newest 25,000 are pruned at the next checksum verification. Forgetting the server clears this database.
+
+The NAS holds recent checksums in worker memory. A queued check uses the paired connection and sends the same file metadata and hashes as a foreground verification. Activity and rule summaries may identify files needing attention. Verification does not advance backup checkpoints.

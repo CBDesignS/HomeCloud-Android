@@ -22,7 +22,8 @@ internal fun transferStats(app: Application, sent: Long, elapsedMs: Long, retrie
         seconds < 60 -> "${seconds}s"
         else -> "${seconds / 60}m ${seconds % 60}s"
     }
-    return "${Formatter.formatFileSize(app, sent)} sent • $duration" +
+    val speed = if (sent > 0 && elapsedMs >= 1000) " • " + Formatter.formatFileSize(app, (sent * 1000.0 / elapsedMs).toLong()) + "/s average" else ""
+    return "${Formatter.formatFileSize(app, sent)} sent • $duration$speed" +
         if (retries > 0) " • $retries retries" else ""
 }
 
@@ -111,7 +112,7 @@ class Manual(private val app: Application, private val prefs: SharedPreferences)
                 val label = rules.singleOrNull()?.name ?: "All rules"
                 if (count == 0) {
                     rememberRetry(retryIds - requested)
-                    plans.forEach { history.start(it.rule) }
+                    plans.forEach { history.start(it.rule); (app as CloudApp).checks.backedUp(it.rule.id) }
                     recordRun(history, "$label • Up to date • No new files found", true)
                     return@launch
                 }
@@ -135,6 +136,7 @@ class Manual(private val app: Application, private val prefs: SharedPreferences)
                             "${confirmed.uploaded} uploads confirmed • ${confirmed.skipped} identical"
                     }
                 }
+                plans.forEach { (app as CloudApp).checks.backedUp(it.rule.id) }
                 val stats = transferStats(app, bytesSent, (System.nanoTime() - start) / 1_000_000, retries)
                 rememberRetry(emptySet())
                 recordRun(history, "$label • ${results.uploaded} uploaded • ${results.skipped} identical • ${results.conflicts} conflicts kept separately • $stats", true)
