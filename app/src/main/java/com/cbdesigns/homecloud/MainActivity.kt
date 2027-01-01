@@ -68,6 +68,7 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
     val updates = rememberUpdates()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var settings by rememberSaveable { mutableStateOf(false) }
+    var comparing by rememberSaveable { mutableStateOf(false) }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     var camera by rememberSaveable { mutableStateOf(true) }
     var screenshots by rememberSaveable { mutableStateOf(true) }
@@ -106,6 +107,14 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
                 if (pairing.manual.running && !pairing.manual.automatic) view.keepScreenOn = true
                 onDispose { view.keepScreenOn = original }
             }
+        }
+        if (comparing && pairing != null && !pairing.folders.isNullOrEmpty()) {
+            val client = remember(pairing) { pairing.browser() }
+            CopyReview(pairing.folders.orEmpty(), client) { changed ->
+                comparing = false
+                if (changed) pairing.refresh()
+            }
+            return@MaterialTheme
         }
         val destination = pairing?.folders?.find { it.id == opened }
         if (destination != null) {
@@ -176,7 +185,7 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
 
                                 }
                                 !demo -> {
-                                    if (tab == 0 && pairing != null) Connection(pairing, setDemo, { tab = 1 }, { tab = 2 }) { opened = it }
+                                    if (tab == 0 && pairing != null) Connection(pairing, setDemo, { tab = 1 }, { tab = 2 }, { comparing = true }) { opened = it }
                                     else if (tab == 1 && pairing != null) BackupRules(pairing)
                                     else if (pairing != null) ActivityList(pairing.manual)
                                 }
@@ -251,7 +260,7 @@ fun HomeCloud(theme: Int, demo: Boolean, setTheme: (Int) -> Unit, setDemo: (Bool
 }
 
 @Composable
-private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit, goRules: () -> Unit, goActivity: () -> Unit, open: (String) -> Unit) {
+private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit, goRules: () -> Unit, goActivity: () -> Unit, compare: () -> Unit, open: (String) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         val contents = result.contents
@@ -294,6 +303,8 @@ private fun Connection(state: Pairing, setDemo: (Boolean) -> Unit, goRules: () -
         if (folders != null || state.manual.running) ManualPanel(state)
         AutoStatus(state)
         if (folders != null) {
+            if (folders.isNotEmpty()) OutlinedButton(compare, Modifier.fillMaxWidth(),
+                enabled = !state.manual.running && !state.busy) { Text("Find duplicate files") }
             Heading("Destinations (${folders.size})")
             Panel {
                 if (folders.isEmpty()) Item(Mark.Folder, "No destinations", "Check device permissions on the NAS.")

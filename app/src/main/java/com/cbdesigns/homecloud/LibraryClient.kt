@@ -56,6 +56,25 @@ internal class LibraryClient(private val server: JSONObject) {
     fun index(id: String, folder: String, job: kotlinx.coroutines.Job): Page =
         readMediaIndex(server, id, folder, job)
 
+    fun compareCopies(rows: List<CopyFile>): List<CopyHash> {
+        val files = org.json.JSONArray()
+        rows.forEach { files.put(it.reference()) }
+        val results = request(server, "files/copies", JSONObject().put("files", files)).getJSONArray("files")
+        check(results.length() == rows.size)
+        return rows.mapIndexed { index, row ->
+            val reply = results.getJSONObject(index)
+            check(reply.getString("version") == row.file.version)
+            val hash = reply.getString("sha256")
+            check(hash.length == 64 && hash.all { it in "0123456789abcdef" })
+            CopyHash(hash, reply.getBoolean("cached"))
+        }
+    }
+
+    fun recycleCopy(row: CopyFile, keep: CopyFile) {
+        require(row != keep && row.dest.bin != null)
+        binCall(row.dest.id, "duplicate", row.reference().put("keep", keep.reference())).getString("id")
+    }
+
     fun digest(file: Entry): String {
         val result = request(server, "files/digest?" + file.query)
         check(result.getString("version") == file.version)

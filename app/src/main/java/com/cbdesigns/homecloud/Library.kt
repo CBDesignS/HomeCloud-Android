@@ -24,7 +24,7 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 
 @Composable
-private fun details(file: Entry): String {
+internal fun details(file: Entry): String {
     val date = Instant.ofEpochMilli(file.modified).atZone(ZoneId.systemDefault())
         .format(DateTimeFormatter.ofPattern("d MMM yyyy • HH:mm"))
     return Formatter.formatFileSize(LocalContext.current, file.size) + "  •  " + date
@@ -428,7 +428,7 @@ private fun FolderView(dest: Destination, client: LibraryClient, restore: Restor
 private fun Page?.orEmptyFiles() = this?.files.orEmpty()
 
 @Composable
-private fun Artwork(file: Entry, client: LibraryClient, large: Boolean, modifier: Modifier) {
+internal fun Artwork(file: Entry, client: LibraryClient, large: Boolean, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     Box(modifier.background(if (large) Color.Black else colors.primaryContainer), contentAlignment = Alignment.Center) {
         if (file.kind == "file") {
@@ -564,7 +564,7 @@ private fun FolderInfo(root: String, folder: String, page: Page, close: () -> Un
 }
 
 @Composable
-private fun MediaInfo(file: Entry, client: LibraryClient, close: () -> Unit) {
+internal fun MediaInfo(file: Entry, client: LibraryClient, close: () -> Unit) {
     var location by remember { mutableStateOf<String?>(null) }
     var locating by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
