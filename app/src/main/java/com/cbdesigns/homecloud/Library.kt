@@ -63,7 +63,21 @@ private fun FolderView(dest: Destination, client: LibraryClient, restore: Restor
     var timeline by rememberSaveable { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
     var options by remember { mutableStateOf(false) }
-    val filtered = recursive || timeline || search.isNotEmpty() || type != types.first() || order != sorts.first()
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("gallery", android.content.Context.MODE_PRIVATE) }
+    var edge by remember { mutableIntStateOf(prefs.getInt("edge", 106)) }
+    var period by rememberSaveable { mutableStateOf("Month") }
+    var favourites by rememberSaveable { mutableStateOf(false) }
+    var stars by remember { mutableStateOf(prefs.getStringSet("stars", emptySet()).orEmpty().toSet()) }
+    fun star(file: Entry) = favouriteKey(client.recoveryOwner, dest.id, file)
+    var duplicates by remember { mutableStateOf(false) }
+    var askScan by remember { mutableStateOf(false) }
+    var scanProgress by remember { mutableStateOf("") }
+    var matches by remember { mutableStateOf(emptyList<List<Entry>>()) }
+    var multi by remember { mutableStateOf(emptyList<Entry>()) }
+    var feedback by remember { mutableStateOf("") }
+    var slide by remember { mutableStateOf(false) }
+    val filtered = duplicates || favourites || recursive || timeline || search.isNotEmpty() || type != types.first() || order != sorts.first()
     var raw by remember { mutableStateOf<Page?>(null) }
     var selected by remember { mutableStateOf<Entry?>(null) }
     var result by remember { mutableStateOf<Page?>(null) }
@@ -73,8 +87,10 @@ private fun FolderView(dest: Destination, client: LibraryClient, restore: Restor
     var loading by remember { mutableStateOf(true) }
     val scroll = rememberLazyGridState()
     fun reload() { clearSelection(); raw = null; result = null; offset = 0; refresh++ }
-    BackHandler { if (selected != null) selected = null else if (selecting) clearSelection() else close() }
-    LaunchedEffect(order, type, search, offset, refresh, recursive, timeline) {
+    BackHandler { if (selected != null) { slide = false; selected = null } else if (selecting) clearSelection() else close() }
+    LaunchedEffect(order, type, search, offset, refresh, recursive, timeline, favourites, duplicates) {
+        scanProgress = ""
+        matches = emptyList()
         loading = true
         error = null
         if (offset == 0) {
@@ -90,8 +106,17 @@ private fun FolderView(dest: Destination, client: LibraryClient, restore: Restor
                     loadListing(first, filtered) { client.page(dest.id, "date", it, folder) }
                 else first
                 val view = if (filtered) {
-                    val files = filterFiles(all.files, search, type, if (timeline) "Newest" else order)
+                    var files = filterFiles(all.files, search, type, if (timeline) "Newest" else order)
                         .let { rows -> if (timeline) rows.filter { it.kind == "image" || it.kind == "video" } else rows }
+                    if (favourites) files = files.filter { star(it) in stars }
+                    if (duplicates) {
+                        val grouped = exactCopies(files, client::digest) { i, n ->
+                            scanProgress = "Checking exact copies · $i of $n"
+                        }
+                        currentCoroutineContext().ensureActive()
+                        matches = grouped
+                        files = grouped.flatten()
+                    }
                     all.copy(files = files, total = files.size, bytes = files.sumOf { it.size })
                 } else all
                 all to view
@@ -125,6 +150,19 @@ private fun FolderView(dest: Destination, client: LibraryClient, restore: Restor
             selectionError = (e as? PairProblem)?.detail ?: "Could not select all files. Check Wi-Fi and refresh."
         } finally { selectingAll = false }
     }
+    if (askScan) AlertDialog(onDismissRequest = { askScan = false },
+        title = { Text("Find exact copies?") },
+        text = { Text("Check photos and videos matching the current filters in this folder" +
+            (if (recursive) " and permitted subfolders" else "") +
+            ". The NAS reads same-sized candidates to compare SHA-256 checksums. Large videos can take time. Nothing is removed automatically.") },
+        confirmButton = { TextButton({ askScan = false; duplicates = true; offset = 0; clearSelection() }) { Text("Compare files") } },
+        dismissButton = { TextButton({ askScan = false }) { Text("Cancel") } })
+    if (multi.isNotEmpty()) GalleryMove(client, dest, multi, { multi = emptyList() }) { moved ->
+        feedback = if (moved == multi.size) "Moved $moved files to the bin."
+            else "Confirmed $moved of ${multi.size}. Stopped at the first problem. Check the bin before retrying."
+        multi = emptyList()
+        reload()
+    }
     var binOpen by remember { mutableStateOf(false) }
     var removal by remember { mutableStateOf<Entry?>(null) }
     if (dest.bin != null) {
@@ -144,21 +182,56 @@ private fun FolderView(dest: Destination, client: LibraryClient, restore: Restor
     if (open != null) {
         val media = remember(result) { result.orEmptyFiles().filter { it.kind != "file" } }
         val position = media.indexOf(open)
+        val photos = remember(media) { media.filter { it.kind == "image" } }
+        val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+        DisposableEffect(owner) {
+            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) slide = false
+            }
+            owner.lifecycle.addObserver(observer)
+            onDispose { owner.lifecycle.removeObserver(observer) }
+        }
+        val screen = androidx.compose.ui.platform.LocalView.current
+        val playing = slide
+        DisposableEffect(playing, screen) {
+            val previous = screen.keepScreenOn
+            if (slide) screen.keepScreenOn = true
+            onDispose { if (playing) screen.keepScreenOn = previous }
+        }
+        LaunchedEffect(slide, open) {
+            if (slide && photos.size > 1) {
+                delay(5000)
+                selected = photos[(photos.indexOf(open) + 1) % photos.size]
+            }
+        }
+        fun exitViewer() {
+            slide = false
+            selected = null
+            if (favourites && star(open) !in stars) reload()
+        }
         key(open.query) {
             Viewer(open, client, { restore.review(client, listOf(open), dest.id) }, position, media.size,
-                { selected = media[it] }, if (recursive) ({
+                { slide = false; selected = media[it] }, if (recursive) ({
+                    slide = false
                     val parent = open.name.substringBeforeLast('/', "")
                     selected = null
                     if (parent != folder) enter(parent) else {
                         recursive = false; timeline = false; search = ""; type = types.first(); offset = 0
                     }
-                }) else null, if (dest.bin != null) ({ removal = open }) else null) { selected = null }
+                }) else null, if (dest.bin != null) ({ slide = false; removal = open }) else null,
+                star(open) in stars, {
+                    val key = star(open)
+                    stars = if (key in stars) stars - key else stars + key
+                    prefs.edit().putStringSet("stars", stars).apply()
+                    if (favourites) exitViewer()
+                }, slide, photos.size > 1, { slide = it }) { exitViewer() }
         }
         return
     }
     if (options) FileOptions(search, type, order, recursive, timeline, { options = false }) { term, group, sort, deep, months ->
         options = false
         if (search != term || type != group || order != sort || recursive != deep || timeline != months) {
+            duplicates = false
             recursive = deep
             timeline = months
             search = term
@@ -168,8 +241,8 @@ private fun FolderView(dest: Destination, client: LibraryClient, restore: Restor
             clearSelection()
         }
     }
-    val months = remember(result, timeline) {
-        if (timeline) timelineGroups(result.orEmptyFiles()) else emptyMap()
+    val months = remember(result, timeline, period) {
+        if (timeline && !duplicates) gallerySections(result.orEmptyFiles(), period) else emptyMap()
     }
     if (info) raw?.let { FolderInfo(dest.label, folder, it) { info = false } }
     Scaffold { padding ->
@@ -184,11 +257,35 @@ private fun FolderView(dest: Destination, client: LibraryClient, restore: Restor
             if (dest.bin != null) {
                 if (!selecting) TextButton({ binOpen = true }, Modifier.fillMaxWidth()) {
                     Text("Recycle bin · " + dest.label)
+                } else if (picked.size > 1 && !selectingAll && !duplicates) {
+                    TextButton({ multi = picked.toList() }, Modifier.fillMaxWidth(), enabled = picked.size <= 25) {
+                        Text(if (picked.size <= 25) "Move ${picked.size} NAS files to bin" else "Choose up to 25 to recycle")
+                    }
                 } else if (picked.size == 1 && !selectingAll) {
                     TextButton({ removal = picked.singleOrNull() }, Modifier.fillMaxWidth()) {
                         Text("Move NAS file to bin", color = MaterialTheme.colorScheme.error)
                     }
                 }
+            }
+            if (feedback.isNotEmpty()) TextButton({ feedback = "" }) { Text(feedback + "  ×") }
+            if (!selecting) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(favourites, { favourites = !favourites; offset = 0; duplicates = false },
+                    { Text("★ Favourites") }, enabled = !loading)
+                FilterChip(duplicates, { if (duplicates) duplicates = false else askScan = true },
+                    { Text(if (duplicates && loading) "Stop scan" else "Exact copies") }, enabled = duplicates || !loading)
+                if (grid) AssistChip({
+                    edge = when (edge) { 106 -> 156; 156 -> 76; else -> 106 }
+                    prefs.edit().putInt("edge", edge).apply()
+                }, { Text(when (edge) { 76 -> "Small tiles"; 156 -> "Large tiles"; else -> "Medium tiles" }) })
+                if (!duplicates) AssistChip({
+                    if (!timeline) { timeline = true; type = types.first(); offset = 0; period = "Month" }
+                    else when (period) {
+                        "Month" -> period = "Day"
+                        "Day" -> period = "Year"
+                        else -> timeline = false
+                    }
+                }, { Text(if (timeline) "Timeline · $period" else "Timeline") }, enabled = !loading)
             }
             if (!selecting && folder.isNotEmpty()) Breadcrumbs(dest.label, folder, enter)
             if (!selecting) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -200,7 +297,7 @@ private fun FolderView(dest: Destination, client: LibraryClient, restore: Restor
                         Note("$count · $size")
                     }
                 }
-                if (!recursive) TextButton({ selecting = true }, enabled = !loading && !result?.files.isNullOrEmpty()) { Text("Select") }
+                if (!recursive && !duplicates) TextButton({ selecting = true }, enabled = !loading && !result?.files.isNullOrEmpty()) { Text("Select") }
                 TextButton({ reload() }, enabled = !loading) { Text("Refresh") }
             }
             val data = result
@@ -236,22 +333,23 @@ private fun FolderView(dest: Destination, client: LibraryClient, restore: Restor
                 TextButton({ options = true }, Modifier.weight(1f)) {
                     Text(if (timeline) "Timeline · $type" else if (filtered) "$type · $order" else "Search & sort", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (filtered) TextButton({ search = ""; type = types.first(); order = sorts.first(); recursive = false; timeline = false; offset = 0 }) { Text("Reset") }
+                if (filtered) TextButton({ duplicates = false; favourites = false; search = ""; type = types.first(); order = sorts.first(); recursive = false; timeline = false; offset = 0 }) { Text("Reset") }
                 TextButton({ grid = !grid }) { Text(if (grid) "List" else "Grid") }
             }
             if (!selecting && search.isNotEmpty()) Text("Matching “$search”", maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (recursive) Note("Includes accessible subfolders • Open a file to see its folder")
             if (timeline) Note("Photos and videos by month modified")
             if (type == "Possible copies") Note("Similar names or conflict copies. Contents may differ.")
-            if (loading && filtered) Note("Reading folder details…")
+            if (loading && filtered) Note(scanProgress.ifBlank { "Reading folder details…" })
+            if (duplicates && !loading && error == null) Note("${matches.size} exact match groups · Review before moving any copy.")
             Spacer(Modifier.height(10.dp))
             PullToRefreshBox(loading && offset == 0, { if (!selecting && !loading) reload() }, Modifier.fillMaxSize()) {
-                LazyVerticalGrid(if (grid) GridCells.Adaptive(106.dp) else GridCells.Fixed(1),
+                LazyVerticalGrid(if (grid) GridCells.Adaptive(edge.dp) else GridCells.Fixed(1),
                     state = scroll, modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 30.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!recursive && !timeline && !selecting && search.isEmpty() && type == types.first()) items(data?.folders.orEmpty(), key = { "folder:$it" },
+                    if (!recursive && !timeline && !duplicates && !favourites && !selecting && search.isEmpty() && type == types.first()) items(data?.folders.orEmpty(), key = { "folder:$it" },
                         span = { GridItemSpan(maxLineSpan) }) { child ->
                         Row(Modifier.fillMaxWidth().clickable { enter(child) }.padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically) {
@@ -260,7 +358,7 @@ private fun FolderView(dest: Destination, client: LibraryClient, restore: Restor
                             Text("›")
                         }
                     }
-                    if (error != null || data?.total == 0 && (recursive || timeline || search.isNotEmpty() || type != types.first() || data.folders.isEmpty())) item(span = { GridItemSpan(maxLineSpan) }) {
+                    if (error != null || data?.total == 0 && (duplicates || favourites || recursive || timeline || search.isNotEmpty() || type != types.first() || data.folders.isEmpty())) item(span = { GridItemSpan(maxLineSpan) }) {
                         Panel { Item(Mark.Folder, when {
                             error != null -> "Folder unavailable"
                             filtered -> "No matching files"
@@ -291,15 +389,27 @@ private fun FolderView(dest: Destination, client: LibraryClient, restore: Restor
                                 Note(details(file))
                             }
                         }
+                        if (!selecting && stars.isNotEmpty() && star(file) in stars)
+                            Text("★", Modifier.align(Alignment.TopEnd).background(Color.Black.copy(alpha = .65f),
+                                RoundedCornerShape(8.dp)).padding(5.dp), color = Color.White)
                         if (selecting) Checkbox(marked, null, Modifier.align(Alignment.TopEnd)
                             .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(8.dp)).padding(4.dp))
                         }
                     }
                     }
-                    if (!timeline) tiles(data.orEmptyFiles())
+                    if (duplicates) {
+                        matches.forEachIndexed { index, rows ->
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                Text("Group ${index + 1} · ${rows.size} copies · " +
+                                    Formatter.formatFileSize(context, rows.first().size) + " each",
+                                    style = MaterialTheme.typography.titleMedium)
+                            }
+                            tiles(rows)
+                        }
+                    } else if (!timeline) tiles(data.orEmptyFiles())
                     else for ((month, rows) in months) {
                         item(key = "month:$month", span = { GridItemSpan(maxLineSpan) }) {
-                            Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")) + "  ·  " + rows.size,
+                            Text(month + "  ·  " + rows.size,
                                 Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
                         }
                         tiles(rows)
@@ -349,7 +459,8 @@ private fun Artwork(file: Entry, client: LibraryClient, large: Boolean, modifier
 }
 
 @Composable
-private fun Viewer(file: Entry, client: LibraryClient, save: () -> Unit, position: Int, count: Int, move: (Int) -> Unit, openParent: (() -> Unit)?, removeFile: (() -> Unit)?, close: () -> Unit) {
+private fun Viewer(file: Entry, client: LibraryClient, save: () -> Unit, position: Int, count: Int, move: (Int) -> Unit, openParent: (() -> Unit)?, removeFile: (() -> Unit)?, starred: Boolean, toggle: () -> Unit,
+    slide: Boolean, hasSlides: Boolean, setSlide: (Boolean) -> Unit, close: () -> Unit) {
     var showInfo by remember { mutableStateOf(false) }
     if (showInfo) MediaInfo(file, client) { showInfo = false }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().background(Color.Black)) {
@@ -357,7 +468,15 @@ private fun Viewer(file: Entry, client: LibraryClient, save: () -> Unit, positio
             IconButton(close, Modifier.semantics { contentDescription = "Close preview" }) { Glyph(Mark.Back, Color.White) }
             Text(file.name.substringAfterLast('/'), color = Color.White, modifier = Modifier.weight(1f).padding(10.dp),
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-            TextButton({ showInfo = true }) { Text("Details", color = Color.White) }
+            if (file.kind != "file") TextButton({ setSlide(false); toggle() }) {
+                Text(if (starred) "★" else "☆", Modifier.semantics {
+                    contentDescription = if (starred) "Remove favourite" else "Add favourite"
+                }, color = Color.White, fontSize = 25.sp)
+            }
+            TextButton({ setSlide(false); showInfo = true }) { Text("Details", color = Color.White) }
+        }
+        if (hasSlides && file.kind == "image") TextButton({ setSlide(!slide) }, Modifier.fillMaxWidth()) {
+            Text(if (slide) "Pause slideshow" else "Slideshow · loaded photos", color = Color.White)
         }
         val area = Modifier.fillMaxWidth().weight(1f)
         if (file.kind == "video") Movie(file, client, area)
@@ -374,7 +493,7 @@ private fun Viewer(file: Entry, client: LibraryClient, save: () -> Unit, positio
         }
         Text(details(file), Modifier.padding(horizontal = 18.dp, vertical = 8.dp), color = Color.White)
         if (removeFile != null) TextButton(removeFile, Modifier.fillMaxWidth()) { Text("Move NAS file to bin", color = Color.White) }
-        Button(save, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) { Text("Save or restore") }
+        Button({ setSlide(false); save() }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) { Text("Save or restore") }
     }
 }
 
@@ -404,7 +523,7 @@ private fun FileOptions(search: String, type: String, order: String, recursive: 
                 }
                 val choices = if (months) listOf("Photos and videos", "Photos", "Videos") else types
                 Choice("Show", choices[types.indexOf(group)], choices) { group = types[it] }
-                if (months) Note("Newest first, grouped by modification month.")
+                if (months) Note("Newest first. Tap the timeline chip to change date grouping.")
                 else Choice("Sort by", sort, sorts) { sort = sorts[it] }
                 if (deep) Note("Reads folder listings only. Large collections can take longer. Open a result’s folder for multiple downloads.")
             }
@@ -446,6 +565,9 @@ private fun FolderInfo(root: String, folder: String, page: Page, close: () -> Un
 
 @Composable
 private fun MediaInfo(file: Entry, client: LibraryClient, close: () -> Unit) {
+    var location by remember { mutableStateOf<String?>(null) }
+    var locating by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(file.kind != "file") }
     var fields by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
     var problem by remember { mutableStateOf<String?>(null) }
@@ -464,6 +586,19 @@ private fun MediaInfo(file: Entry, client: LibraryClient, close: () -> Unit) {
             Text("${file.size} bytes")
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             problem?.let { Note(it) }
+            if (file.kind != "file") {
+                if (location != null) Text("Coordinates · $location")
+                else TextButton(enabled = !locating && !loading, onClick = {
+                    locating = true
+                    scope.launch {
+                        try {
+                            location = withContext(Dispatchers.IO) { client.coordinates(file) } ?: "Unavailable"
+                        } catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { location = "Unavailable" }
+                        finally { locating = false }
+                    }
+                }) { Text(if (locating) "Checking…" else "Show coordinates") }
+            }
             for ((label, value) in fields) {
                 Note(label)
                 Text(value)

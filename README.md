@@ -2,7 +2,21 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**HomeCloud v0.2.17 · Public Beta · Android 8 or later · Build 41**
+**HomeCloud v0.2.18 · Public Beta · Android 8 or later · Build 42**
+
+## Gallery and media management
+
+Open a NAS folder on the phone. Scroll the row of gallery controls sideways on smaller screens.
+
+- **Tiles** cycles through small, medium and large thumbnails in grid view. The phone remembers the size. Thumbnails use a memory-only cache sized to the device.
+- **Timeline** groups photos and videos by modification month, day or year in the phone’s time zone. Tap again to cycle the grouping. Choose **Search & sort → Include subfolders** for permitted child folders. Separately mapped folders keep their own permissions.
+- Tap the **star** on a photo or video to add it to favourites on this phone. **Favourites** filters the current view. Renaming, moving or replacing a file can break the match.
+- **Slideshow** advances through loaded photos every five seconds, skips videos and pauses when the app leaves the foreground. Load more photos first if needed.
+- **Details** shows available camera, capture, exposure and resolution information. Tap **Show coordinates** to request embedded location information. Missing or filtered metadata cannot be reconstructed.
+- **Exact copies** compares photos and videos within the current filters. Only same-size candidates are read on the NAS. Groups require matching SHA-256 checksums. No files are selected or removed automatically. Large videos can take time. Stopping the scan prevents further comparisons after the current request. The existing **Possible copies** filter uses filenames and sizes only.
+- In a single folder, tap **Select**, choose 2–25 files and review their paths before moving them to the recycle bin. A failed request stops the batch. Refresh the bin to check the outcome. In recursive or exact-copy results, review individual files in preview. Your NAS administrator must grant bin access. No new permissions are enabled by upgrading.
+
+Use Android and Docker v0.2.18 together for all features. The gallery does not upload media to outside services.
 
 ## Recycle bin management and storage recovery
 
@@ -150,7 +164,7 @@ Tap a destination on Home to see the count and combined size of files directly i
 **Folder info** shows the current path, file count, combined file sizes and subfolder count before filters. These sizes describe file contents. The volume bar describes the entire filesystem.
 
 - Open **Search & sort → Include subfolders** to search within the current location and its authorised children. This reads names and metadata without downloading originals. The combined totals appear under **Folder info**. Select a result to preview it, or tap **Open folder** in the preview to select multiple files from that one folder. Separately mapped destinations such as Camera Roll must be opened independently.
-- Choose **Media timeline** for photos and videos grouped by modification month in the phone’s time zone, newest first. You can combine the timeline with a filename search and subfolders. Modification dates may differ from capture dates.
+- Choose **Media timeline** for photos and videos grouped by modification month, day or year in the phone’s time zone, newest first. You can combine the timeline with a filename search and subfolders. Modification dates may differ from capture dates.
 - Tap **Details** on a preview for the path, byte size and last modification. Supported photos can show resolution, date taken, camera, lens and exposure settings. Video details depend on the Android decoder. A missing tag is omitted.
 - Recursive listings and photo details need Docker v0.2.12. For very large trees, open a smaller folder if the listing exceeds 25,000 files, 5,000 folders or the phone’s metadata limit. Ordinary browsing remains paginated.
 
@@ -377,6 +391,7 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 | 0.2.15 | Device access controls, activity indicators, storage warnings and upload totals |
 | 0.2.16 | Optional NAS recycle bin, recovery, retention and backup protection |
 | 0.2.17 | Bin totals, hourly cleanup, bulk restore, history, exclusions and confirmed emptying |
+| 0.2.18 | Gallery controls, favourites, slideshow, optional coordinates, exact copies and batch recycling |
 
 Remote access is a future feature.
 
