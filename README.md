@@ -2,7 +2,17 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**HomeCloud v0.2.19 · Public Beta · Android 8 or later · Build 43**
+**HomeCloud v0.2.20 · Public Beta · Android 8 or later · Build 44**
+
+## Dashboard and notifications
+
+Home shows the latest successful rule check and verification across current rules. These dates can belong to different rules. Review rules for individual results. A successful check can find nothing to copy. Last upload uses the most recent upload still in Activity. Pending media changes indicate work to check, not a file count. Android controls exact scheduling.
+
+The storage bar is for the whole volume. Folders can share a volume. Docker v0.2.20 adds visible recycle bin counts and logical sizes for managed folders. Older servers omit those totals.
+
+In Settings, enable optional low storage, overdue and background verification alerts. Allow notifications in Android. Storage is checked on folder refresh (10% free or less). Overdue reminders use recorded checks (7 days for automatic rules, 30 days for verification) on refresh or when automatic checks finish. Each reminder category is limited to once a day while the problem continues. No extra polling is scheduled.
+
+Automatic completion alerts show the count and size of uploaded files. Unchanged checks stay silent. Quiet hours use local phone time, can cross midnight and skip optional alerts. Equal times disable the quiet period. Android can still display ongoing work. Review Activity and individual rules for details.
 
 ## Backup intelligence and performance
 
@@ -406,6 +416,7 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 | 0.2.17 | Bin totals, hourly cleanup, bulk restore, history, exclusions and confirmed emptying |
 | 0.2.18 | Gallery controls, favourites, slideshow, optional coordinates, exact copies and batch recycling |
 | 0.2.19 | Incremental and background verification, hash reuse, rule health and transfer estimates |
+| 0.2.20 | Dashboard health, storage meters, reminders and quiet hours |
 
 Remote access is a future feature.
 

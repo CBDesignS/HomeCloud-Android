@@ -109,6 +109,7 @@ class HealthWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             if (current()) {
                 queue.record(rule, report, true)
                 queue.finish(ruleId)
+                app.reminders.verification(report.issues.size)
                 app.manual.record("Background verification · ${rule.name}\n${report.text}", showOnHome = false)
             }
             Result.success()
@@ -117,6 +118,7 @@ class HealthWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         } catch (e: Exception) {
             if (current() && e is java.io.IOException && runAttemptCount < 4) Result.retry()
             else {
+                if (current()) app.reminders.verification(null)
                 if (current()) queue.finish(ruleId, "Verification incomplete · ${failureReason(e)}")
                 Result.failure()
             }

@@ -43,6 +43,7 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     }
 
     private fun notify(id: Int, text: String, retry: Boolean = false) {
+        if (id == OUTCOME && app.reminders.quiet()) return
         if (alerts.areNotificationsEnabled()) runCatching {
             alerts.notify(id, notice(text, id == PROGRESS, retry))
         }
@@ -242,6 +243,8 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             }
             if (!mediaWork && targetId == null) schedule.checked(network, issue == null)
             completed.forEach { app.checks.backedUp(it) }
+            if (issue == null && schedule.outcome == "attention" && targetId == null) alerts.cancel(OUTCOME)
+            app.reminders.review(null)
             schedule.mediaChecked(pending, completed)
             val stats = transferStats(app, sent, SystemClock.elapsedRealtime() - start, retries)
             val waiting = schedule.waiting.isNotEmpty()
@@ -251,11 +254,13 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 val text = "$failed rule(s) incomplete • $summary • $issue"
                 schedule.report(text)
                 manual.recordRun(history, "Automatic • $text")
-                if (options.errors) notify(OUTCOME, "Check the Activity Log for incomplete rules.", true)
+                if (options.errors) notify(OUTCOME, "$failed incomplete rule(s). Check folder access and the Activity Log.", true)
             } else if (uploaded + skipped > 0) {
                 schedule.report(summary, if (conflicts > 0) "conflict" else if (waiting) "partial" else "ok")
                 manual.recordRun(history, "$trigger • $summary", true)
-                if (options.successes) notify(OUTCOME, summary)
+                if (options.successes && uploaded > 0) notify(OUTCOME,
+                    "$uploaded uploaded (" + android.text.format.Formatter.formatFileSize(app, sent) + ")" +
+                        if (conflicts > 0) " - $conflicts conflicts kept separately" else "")
             } else if (waiting) {
                 schedule.report(if (deferredFiles > 0) "$deferredFiles files waiting for charging" else "Waiting for charging", "power")
                 manual.message = ""

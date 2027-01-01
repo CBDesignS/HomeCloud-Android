@@ -1,21 +1,18 @@
-# HomeCloud Android v0.2.19 · Build 43
+# HomeCloud Android v0.2.20 · Build 44
 
-## Backup intelligence and performance
+## Dashboard and notifications
 
-Open **Backup rules → Verify files** for the rule you want to check.
+Home shows the latest successful rule check and verification across current rules. These dates can belong to different rules. Review rules for individual results. A successful check can find nothing to copy. Last upload uses the most recent upload still in Activity. Pending media changes indicate work to check, not a file count. Android controls exact scheduling.
 
-- **Incremental verification** lists the phone files again and asks the NAS about each file. Both sides can reuse SHA-256 hashes for up to 24 hours. The first run can take as long as a full check. On a repeat run, look for the phone and NAS reuse counts. A missing or inaccessible file still needs attention.
-- **Full verification** reads both copies again, even with a warm cache. Use this for an independent integrity check, after an unexpected change or before relying on the last copy. Changes that preserve all compared metadata can escape an incremental check. Backups, repairs and restore comparisons still use fresh checksums.
-- **Queue background check** schedules one incremental verification. Charging is required by default and can be switched off. Wi-Fi, a reachable paired NAS and a battery above Android’s low threshold are required. Android controls start time and may defer or interrupt work. This job does not upload or repair anything.
-- **Pause background check** cancels queued work and keeps recent hashes. Resume rechecks folder listings and uses eligible hashes again. The foreground pause button still pauses between batches while the app stays open. For an interrupted foreground run, choose incremental verification to reuse completed work.
-- Each rule shows its last completed full or incremental result, matched bytes and issues. These totals cover eligible phone files, not total NAS disk usage. Review missing files and the recycle bin before repairing. Once there is a recorded check, the app flags verification older than 30 days and automatic rules without a successful backup check for seven days.
-- Longer uploads show estimated time remaining for the current file. Transfer summaries include average throughput when a transfer lasts at least one second. Speeds include checking and waiting time.
+The storage bar is for the whole volume. Folders can share a volume. Docker v0.2.20 adds visible recycle bin counts and logical sizes for managed folders. Older servers omit those totals.
 
-Exact-copy searches can reuse recent NAS hashes. Changing a file or restarting the server can make the next comparison slower. Older Docker versions ignore the incremental request and still calculate fresh NAS hashes.
+In Settings, enable optional low storage, overdue and background verification alerts. Allow notifications in Android. Storage is checked on folder refresh (10% free or less). Overdue reminders use recorded checks (7 days for automatic rules, 30 days for verification) on refresh or when automatic checks finish. Each reminder category is limited to once a day while the problem continues. No extra polling is scheduled.
+
+Automatic completion alerts show the count and size of uploaded files. Unchanged checks stay silent. Quiet hours use local phone time, can cross midnight and skip optional alerts. Equal times disable the quiet period. Android can still display ongoing work. Review Activity and individual rules for details.
 
 ## Install or update
 
-Download **HomeCloud-Android-0.2.19.apk** and its **.sha256** file from this release. Compare the SHA-256 checksum before opening the APK. The existing HomeCloud signer is retained. Install build 43 over earlier versions without uninstalling it to preserve your pairing and rules.
+Download **HomeCloud-Android-0.2.20.apk** and its **.sha256** file from this release. Compare the SHA-256 checksum before opening the APK. The existing HomeCloud signer is retained. Install build 44 over earlier versions without uninstalling it to preserve your pairing and rules.
 
 For a new installation, scan a device invitation from **Devices**. On Android 10 or later, open **Settings → Allow original media**. Android may hide GPS tags until permission is granted. People with access to NAS copies can see embedded locations. If original access is unavailable, the affected media backup pauses. Test a small folder and a restore first.
 

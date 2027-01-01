@@ -176,48 +176,52 @@ fun AutomationSettings(state: Pairing) {
             }) { Text("Enable") } },
             dismissButton = { TextButton({ ask = false }) { Text("Cancel") } })
     }
-    if (!o.enabled) return
-    AutoStatus(state)
-    if (state.manual.running) { Note("Scheduling settings are available after backup."); return }
-    Panel {
-        Item(Mark.Phone, "When Wi-Fi connects", "Check for your NAS on joining Wi-Fi.") {
-            Switch(o.arrival, { schedule.update(o.copy(arrival = it)) })
-        }
-        val media = schedule.media
-        Item(Mark.Photo, "Back up on photo and video changes", when {
-            !media.eligible -> "Enable When Wi-Fi connects and an automatic Photos, Videos or Photos and videos rule."
-            media.unavailable -> "Watcher unavailable. Switch off and on to retry."
-            media.pending != 0L -> "Change pending • Waiting for a successful check"
-            else -> "Gallery changes can upload new or edited files from automatic photo and video rules on Wi-Fi. Power limits apply. Nothing is deleted."
-        }) {
-            Switch(media.enabled, media::observe, enabled = media.eligible || media.enabled)
-        }
-        Item(Mark.Phone, "Only while charging", "Applies to every automatic rule. Edit individual rules for more options.") {
-            Switch(o.charging, { schedule.update(o.copy(charging = it)) })
-        }
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Choice("Default scheduled check", o.frequency(), labels) { index ->
-                if (frequencies[index] == 1440) {
-                    TimePickerDialog(context, { _, hour, min ->
-                        schedule.update(o.copy(minutes = 1440, dailyMinute = hour * 60 + min))
-                    }, o.dailyMinute / 60, o.dailyMinute % 60, true).show()
-                } else schedule.update(o.copy(minutes = frequencies[index]))
+    if (o.enabled) {
+        AutoStatus(state)
+        if (state.manual.running) { Note("Scheduling settings are available after backup."); return }
+        Panel {
+            Item(Mark.Phone, "When Wi-Fi connects", "Check for your NAS on joining Wi-Fi.") {
+                Switch(o.arrival, { schedule.update(o.copy(arrival = it)) })
             }
-            Choice("Minimum battery", "${o.threshold}%", thresholds.map { "$it%" }) {
-                schedule.update(o.copy(threshold = thresholds[it]))
+            val media = schedule.media
+            Item(Mark.Photo, "Back up on photo and video changes", when {
+                !media.eligible -> "Enable When Wi-Fi connects and an automatic Photos, Videos or Photos and videos rule."
+                media.unavailable -> "Watcher unavailable. Switch off and on to retry."
+                media.pending != 0L -> "Change pending • Waiting for a successful check"
+                else -> "Gallery changes can upload new or edited files from automatic photo and video rules on Wi-Fi. Power limits apply. Nothing is deleted."
+            }) {
+                Switch(media.enabled, media::observe, enabled = media.eligible || media.enabled)
+            }
+            Item(Mark.Phone, "Only while charging", "Applies to every automatic rule. Edit individual rules for more options.") {
+                Switch(o.charging, { schedule.update(o.copy(charging = it)) })
+            }
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Choice("Default scheduled check", o.frequency(), labels) { index ->
+                    if (frequencies[index] == 1440) {
+                        TimePickerDialog(context, { _, hour, min ->
+                            schedule.update(o.copy(minutes = 1440, dailyMinute = hour * 60 + min))
+                        }, o.dailyMinute / 60, o.dailyMinute % 60, true).show()
+                    } else schedule.update(o.copy(minutes = frequencies[index]))
+                }
+                Choice("Minimum battery", "${o.threshold}%", thresholds.map { "$it%" }) {
+                    schedule.update(o.copy(threshold = thresholds[it]))
+                }
             }
         }
+        Note("Android may delay checks to conserve power. Wi-Fi checks do not use your live location or network name.")
+        if (schedule.callbackError) Text("Wi-Fi arrival unavailable. Scheduled checks are still active.", color = MaterialTheme.colorScheme.error)
     }
-    Note("Android may delay checks to conserve power. Wi-Fi checks do not use your live location or network name.")
-    if (schedule.callbackError) Text("Wi-Fi arrival unavailable. Scheduled checks are still active.", color = MaterialTheme.colorScheme.error)
     Heading("Notifications")
-    Panel {
-        Item(Mark.Check, "Backup completed", "Only when files were checked.") {
+    if (o.enabled) Panel {
+        Item(Mark.Check, "Backup completed", "Only when files were uploaded.") {
             Switch(o.successes, { schedule.update(o.copy(successes = it)) })
         }
         Item(Mark.Activity, "Backup failed", "Includes a retry action.") {
             Switch(o.errors, { schedule.update(o.copy(errors = it)) })
         }
+    }
+    ReminderSettings(state.cloud.reminders) {
+        if (Build.VERSION.SDK_INT >= 33) permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }
     TextButton({ context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
         .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)) }) {
