@@ -1,6 +1,5 @@
 package com.cbdesigns.homecloud
 
-import android.text.format.Formatter
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -12,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 
 internal class BackupHealth(private val app: CloudApp, private val scope: CoroutineScope) {
+    val queue get() = app.checks
     var rule by mutableStateOf<Rule?>(null)
         private set
     var status by mutableStateOf("")
@@ -42,7 +42,7 @@ internal class BackupHealth(private val app: CloudApp, private val scope: Corout
     fun stop() { task?.cancel() }
     private fun open(file: Source) = app.openBackupSource(file)
 
-    fun run(full: Boolean, repair: Boolean = false, recent: Boolean = false) {
+    fun run(full: Boolean, repair: Boolean = false, recent: Boolean = false, incremental: Boolean = false) {
         val active = rule ?: return
         if (running) return
         if (app.testing || app.restoring || app.manual.running) {
@@ -74,58 +74,22 @@ internal class BackupHealth(private val app: CloudApp, private val scope: Corout
                         }
                         "Repair complete • ${result.uploaded} uploaded • ${result.skipped} identical • ${result.conflicts} separate copies. Run a full check again to confirm coverage."
                     } else {
-                        val plan = scan(app.contentResolver, active, 0, job, recent)
-                        val files = plan.files
-                        val coverage = if (recent) "Newest ${files.size} of ${plan.eligible} eligible files\n" else ""
-                        val totalBytes = files.sumOf { it.size }
-                        var elapsed = 0L
-                        var bytes = 0L
-                        var index = 0
-                        var alternate = 0
-                        val problems = mutableListOf<FindingFile>()
-                        while (index < files.size) {
-                            while (paused) delay(250)
-                            job.ensureActive()
-                            val start = System.nanoTime()
-                            val end = batchEnd(files, index, full)
-                            val part = files.subList(index, end)
-                            val left = if (index > 0 && bytes > 0) {
-                                val remaining = if (full) (totalBytes - bytes).toDouble() / bytes
-                                    else (files.size - index).toDouble() / index
-                                val seconds = (elapsed / 1e9 * remaining).toLong()
-                                if (seconds < 60) "Under a minute left" else "About ${(seconds + 30) / 60} min left"
-                            } else "Estimating time…"
-                            status = "${coverage}$index of ${files.size} checked • ${Formatter.formatFileSize(app, totalBytes)} total\n$left"
-                            val findings = verifyBatch(server, active.destination, part, full, job, ::open)
-                            job.ensureActive()
-                            for (item in findings) when (item.status) {
-                                "alternate" -> alternate++
-                                "size", "verified" -> Unit
-                                else -> problems.add(item)
-                            }
-                            elapsed += System.nanoTime() - start
-                            bytes += part.sumOf { it.size }
-                            index = end
-                            fraction = index.toFloat() / files.size
+                        val result = runCheck(app, active, server, full, incremental, recent, { paused }) { text, ratio ->
+                            status = text
+                            fraction = ratio
                         }
-                        issues = problems.toList()
-                        val missing = problems.count { it.status == "missing" }
-                        val blocked = problems.count { it.status == "blocked" }
-                        val different = problems.size - missing - blocked
-                        val matches = files.size - problems.size
-                        val result = if (full) "$matches verified ($alternate separate copies)"
-                            else "$matches size matches • Contents unchecked"
-                        if (files.isEmpty()) "No eligible phone files found."
-                        else "$coverage$result\n$missing missing • $different different • $blocked blocked\n${files.size} files in ${elapsed / 1_000_000_000} s"
+                        issues = result.issues
+                        if (full && !recent) app.checks.record(active, result, incremental)
+                        result.text
                     }
                 }
                 completed = !repair
                 status = summary
-                val label = if (repair) "Repair" else if (recent) "Recent check" else if (full) "Full verification" else "Quick check"
+                val label = if (repair) "Repair" else if (incremental) "Incremental verification" else if (recent) "Recent check" else if (full) "Full verification" else "Quick check"
                 if (repair) app.manual.recordRun(history, "$label • ${active.name}\n$summary", showOnHome = false)
                 else app.manual.record("$label • ${active.name}\n$summary", showOnHome = false)
             } catch (e: Exception) {
-                status = if (e is CancellationException) "Stopped. Completed copies stay in place."
+                status = if (e is CancellationException) "Stopped. Completed copies stay in place. Incremental verification can reuse completed hashes."
                     else "Incomplete • ${failureReason(e)}"
                 if (repair) {
                     history.interrupted(status)
@@ -180,6 +144,9 @@ internal fun HealthDialog(health: BackupHealth) {
                     Note("Names and sizes only. Separate conflict copies may appear missing or different.")
                     OutlinedButton({ health.run(true, recent = true) }, Modifier.fillMaxWidth()) { Text("Recent check") }
                     Note("Verifies up to 500 most recently modified files by SHA-256.")
+                    Button({ health.run(true, incremental = true) }, Modifier.fillMaxWidth()) { Text("Incremental verification") }
+                    Note("Rechecks the listing and reuses recent hashes for unchanged metadata. Run Full to detect changes that preserve size and date.")
+                    BackgroundCheck(health.queue, rule)
                     Button({ health.run(true) }, Modifier.fillMaxWidth()) { Text("Full verification") }
                     Note("Compares SHA-256 on both devices and recognises conflict copies. Large libraries can take hours. Plug in and stay on Wi-Fi.")
                 }

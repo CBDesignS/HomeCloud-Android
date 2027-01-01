@@ -241,6 +241,7 @@ class AutoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 task.await()
             }
             if (!mediaWork && targetId == null) schedule.checked(network, issue == null)
+            completed.forEach { app.checks.backedUp(it) }
             schedule.mediaChecked(pending, completed)
             val stats = transferStats(app, sent, SystemClock.elapsedRealtime() - start, retries)
             val waiting = schedule.waiting.isNotEmpty()

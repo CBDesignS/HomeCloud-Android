@@ -128,6 +128,7 @@ class Pairing(app: Application) : AndroidViewModel(app) {
         diagnostics.clear()
         manual.reset()
         schedule.reset()
+        cloud.checks.reset()
         prefs.edit().clear().apply()
         rules.clear()
         server = null
