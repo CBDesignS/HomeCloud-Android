@@ -2,7 +2,16 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**HomeCloud v0.2.20 · Public Beta · Android 8 or later · Build 44**
+**HomeCloud v0.2.21 · Public Beta · Android 8 or later · Build 45**
+
+## Duplicate detection and storage optimisation
+
+On Home, tap **Find duplicate files**, choose one or more NAS folders and tap **Scan selected folders**. Use Docker v0.2.21 or later. Each scan covers permitted subfolders, up to 25,000 listed files in total. Separately configured roots must be selected individually. Keep this screen open. Stop takes effect after the current NAS request.
+
+- **Exact** groups nonempty files by size and SHA-256 across all file types. The NAS hashes only size matches and can reuse recent unchanged hashes. Tap a file for details. The suggested copy favours a comparison-only folder, a name without the HomeCloud conflict suffix and then an earlier modification date. Check the folder and backup purpose before choosing.
+- **Review** shows photos and videos with matching filenames but different contents, including names with a HomeCloud conflict suffix. Compare thumbnails, paths, dates and available metadata side by side. Location comparison is optional. Matching names do not establish that two pictures are visually identical. Review offers no recycle action.
+- Select up to 25 exact copies manually. Leave at least one per group. **Review selection** shows each file and its retained copy. **Move to bin** requires file management permission for the selected file. The NAS reads both files again for each move. If a pair changes or a request fails, check the bin for completed moves before rescanning.
+- Savings are estimates in logical bytes. The bin still occupies space until expiry or permanent removal. Recycling can prevent a backed-up file from uploading again until restored or allowed again. Keep independent backups even if their contents match.
 
 ## Dashboard and notifications
 
@@ -417,6 +426,7 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 | 0.2.18 | Gallery controls, favourites, slideshow, optional coordinates, exact copies and batch recycling |
 | 0.2.19 | Incremental and background verification, hash reuse, rule health and transfer estimates |
 | 0.2.20 | Dashboard health, storage meters, reminders and quiet hours |
+| 0.2.21 | Cross-folder duplicate detection, media comparison and guarded recycling |
 
 Remote access is a future feature.
 

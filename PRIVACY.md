@@ -59,3 +59,7 @@ Exact copies requests SHA-256 checksums from the paired NAS for photos and video
 The phone stores recent SHA-256 checksums, check times and hashed file identifiers in a private local database. Identifiers incorporate the rule, original access state, Android version, URI, relative name, MIME type, size and modification time. Checks reopen the source before reusing a hash. Entries are eligible for reuse for 24 hours. Older entries and entries beyond the newest 25,000 are pruned at the next checksum verification. Forgetting the server clears this database.
 
 The NAS holds recent checksums in worker memory. A queued check uses the paired connection and sends the same file metadata and hashes as a foreground verification. Activity and rule summaries may identify files needing attention. Verification does not advance backup checkpoints.
+
+## Duplicate review
+
+When you start a scan, the phone retrieves listings for the NAS folders you choose and requests SHA-256 hashes for size matches. The NAS may cache hashes in memory. Comparison results and selections stay in the open review screen. Opening media details can request thumbnails and metadata. Comparing locations requires a separate tap. Confirmed recycling uses the existing NAS recycle bin and history.
