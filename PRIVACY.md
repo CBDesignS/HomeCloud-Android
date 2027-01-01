@@ -45,3 +45,5 @@ Android can signal gallery changes outside your chosen folders. The trigger stor
 ## Optional NAS recycle bin
 
 If the NAS administrator grants permission, file management sends the selected path and version or bin entry ID to the paired server. The server records operations with the device name and stores the file locally on the NAS until it is restored or permanently removed. After removal the server retains path, size, dates and a SHA-256 checksum to prevent automatic re-upload. Activity history may still contain the filename.
+
+With v0.2.17, the NAS keeps the latest 2,000 bin events across destinations, including device name or scheduled cleanup, file path, size, operation and time. Phones with bin access can see events within their permitted folders. Allowing backup again removes the matching exclusion. Activity records remain subject to the history limits.
