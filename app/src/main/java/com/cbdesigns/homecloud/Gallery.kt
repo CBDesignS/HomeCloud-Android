@@ -62,7 +62,7 @@ internal fun GalleryMove(client: LibraryClient, dest: Destination, files: List<E
         title = { Text("Move ${files.size} NAS files to bin?") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("${dest.label} · Phone copies stay in place. Bin copies expire in ${dest.bin?.days} days. Matching uploads will be skipped.")
+                Text("${dest.label} · Phone copies stay in place. ${dest.bin?.policy.orEmpty()} Matching uploads will be skipped.")
                 if (busy) Text("Checking file $current of ${files.size}")
                 files.forEach { Text(it.name) }
             }

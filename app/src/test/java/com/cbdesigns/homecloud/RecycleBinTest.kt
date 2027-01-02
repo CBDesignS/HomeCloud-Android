@@ -12,7 +12,7 @@ class RecycleBinTest {
         val server = JSONObject(File(fixture!!).readText())
         require(server.getString("url").startsWith("https://127.0.0.1:"))
         val folder = destinations(server, true).single()
-        assertEquals(BinGrant(30, true), folder.bin)
+        assertEquals(BinGrant(30, true, manualOnly = true), folder.bin)
         val client = LibraryClient(server)
         val file = readPage(server, folder.id, "name", 0).files.single()
         val id = client.binCall(folder.id, "move", JSONObject().put("name", file.name)

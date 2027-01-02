@@ -2,7 +2,17 @@
 
 HomeCloud Android is the companion app for [HomeCloud Docker](https://github.com/CBDesignS/HomeCloud-Docker). Back up photos, videos and other files from your Android device to ordinary folders on your own server.
 
-**HomeCloud v0.2.21 · Public Beta · Android 8 or later · Build 45**
+**HomeCloud v0.2.24 · Public Beta · Android 8 or later · Build 46**
+
+## v0.2.24 compatibility and reliability
+
+1. Update [HomeCloud Docker to v0.2.24](https://github.com/CBDesignS/HomeCloud-Docker/releases/tag/v0.2.24) first.
+2. Download **HomeCloud-Android-0.2.24.apk** and its SHA-256 checksum from the [Android release](https://github.com/CBDesignS/HomeCloud-Android/releases/tag/v0.2.24). Verify the checksum before installing over your existing app. Keep the app data.
+3. Refresh the NAS folders. Confirm that your pairing and rules are present. No new permissions are required. If you already installed the signed build 46 test APK, you can keep it.
+
+With Docker v0.2.24, a bin date is a reminder to review an item. Nothing expires automatically. Files held without a date show **Manual removal only**. Restore recycled folders in the web dashboard. On older servers check the expiry warning before recycling anything. Upgrading the phone alone cannot disable server cleanup.
+
+The media index reader checks response limits as data arrives and honours cancellation between blocks. No new scheduled task, permission or background scan was added.
 
 ## Duplicate detection and storage optimisation
 
@@ -11,7 +21,7 @@ On Home, tap **Find duplicate files**, choose one or more NAS folders and tap **
 - **Exact** groups nonempty files by size and SHA-256 across all file types. The NAS hashes only size matches and can reuse recent unchanged hashes. Tap a file for details. The suggested copy favours a comparison-only folder, a name without the HomeCloud conflict suffix and then an earlier modification date. Check the folder and backup purpose before choosing.
 - **Review** shows photos and videos with matching filenames but different contents, including names with a HomeCloud conflict suffix. Compare thumbnails, paths, dates and available metadata side by side. Location comparison is optional. Matching names do not establish that two pictures are visually identical. Review offers no recycle action.
 - Select up to 25 exact copies manually. Leave at least one per group. **Review selection** shows each file and its retained copy. **Move to bin** requires file management permission for the selected file. The NAS reads both files again for each move. If a pair changes or a request fails, check the bin for completed moves before rescanning.
-- Savings are estimates in logical bytes. The bin still occupies space until expiry or permanent removal. Recycling can prevent a backed-up file from uploading again until restored or allowed again. Keep independent backups even if their contents match.
+- Savings are estimates in logical bytes. The bin still occupies space until permanent removal. Recycling can prevent a backed-up file from uploading again until restored or allowed again. Keep independent backups even if their contents match.
 
 ## Dashboard and notifications
 
@@ -52,7 +62,7 @@ Use Android and Docker v0.2.18 together for all features. The gallery does not u
 
 ## Recycle bin management and storage recovery
 
-**Existing installations:** after the Docker upgrade, expired items can be permanently removed without anyone opening the bin. Review and restore anything you need before updating. Existing expiry dates stay in effect. The service checks hourly while running and removes up to 50 eligible files each time. A failed check leaves the file for a later attempt. The first scheduled pass is one hour after startup. Older clients may still trigger cleanup when opening the bin.
+**Older servers** — Docker v0.2.23 and earlier can permanently remove overdue Android items automatically. Review and restore important items before downgrading a server.
 
 - On Android, open a NAS folder and its **Recycle bin**. The Files tab shows the accessible count and total file sizes. The NAS dashboard shows totals by destination. These are logical file sizes. Actual free space depends on the filesystem, snapshots and other storage activity.
 - Select up to 25 files on one page and choose **Restore selected**. Confirm the paths. A name conflict leaves that entry in the bin while other files can restore. Selection stays on the current page.
@@ -71,9 +81,9 @@ Update Docker and Android together for the full set of controls. Existing grants
 
 Permissions apply to all files in the authorised area, including other devices’ files. Subfolder grants and separately mapped folders still apply. Start with Mobile Files. The NAS activity log records the device and file operation.
 
-**Retention and storage.** Storage Settings defaults to 30 days. Choose 1–365 days for new removals. The running server checks hourly for expired entries. The bin occupies drive space until cleanup or permanent deletion. Checking a large video can take time.
+**Review dates and storage.** In Docker v0.2.24, choose 1–365 days for new Android removals. The default is 30 days. The bin occupies storage until items are restored or permanently removed.
 
-**Backup protection.** HomeCloud records a checksum and path. Matching verified backups skip that file, even after expiry or permanent deletion. Different content at the same path can still back up. While the file is in the bin, use Restore. After permanent deletion, a deliberate full verification and repair can put the phone original back. Older clients may stop a batch containing a protected file until upgraded.
+**Backup protection.** HomeCloud records a checksum and path. Matching verified backups skip that file, even after permanent deletion. Different content at the same path can still back up. While the file is in the bin, use Restore. After permanent deletion, a deliberate full verification and repair can put the phone original back. Older clients may stop a batch containing a protected file until upgraded.
 
 ## Device and storage management
 
@@ -427,6 +437,7 @@ Build a native Android app with Kotlin and Jetpack Compose. Use the `development
 | 0.2.19 | Incremental and background verification, hash reuse, rule health and transfer estimates |
 | 0.2.20 | Dashboard health, storage meters, reminders and quiet hours |
 | 0.2.21 | Cross-folder duplicate detection, media comparison and guarded recycling |
+| 0.2.24 | Server-aware bin dates and bounded media listing reads |
 
 Remote access is a future feature.
 

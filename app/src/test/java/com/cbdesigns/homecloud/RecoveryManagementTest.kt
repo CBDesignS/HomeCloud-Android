@@ -12,7 +12,7 @@ class RecoveryManagementTest {
         val server = JSONObject(File(fixture!!).readText())
         require(server.getString("url").startsWith("https://127.0.0.1:"))
         val folder = destinations(server, true).single()
-        assertEquals(BinGrant(30, true), folder.bin)
+        assertEquals(BinGrant(30, true, manualOnly = true), folder.bin)
         val client = LibraryClient(server)
         val files = readPage(server, folder.id, "name", 0).files
         assertEquals(2, files.size)

@@ -112,7 +112,7 @@ internal fun CopyReview(folders: List<Destination>, client: LibraryClient, close
                             style = MaterialTheme.typography.headlineSmall)
                         Note("Files listed " + result.count + "  ·  Compared " + result.compared +
                             "  ·  Cached hashes " + result.cached)
-                        Note("Estimates use file sizes. Space is released only after bin contents expire or are permanently removed.")
+                        Note("Estimates use file sizes. Recycling files does not free space. Permanent removal can free space.")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(!variants, { variants = false }, { Text("Exact (" + result.exact.size + ")") })
                             FilterChip(variants, { variants = true }, { Text("Review (" + result.variants.size + ")") })
@@ -175,7 +175,7 @@ internal fun CopyReview(folders: List<Destination>, client: LibraryClient, close
                     for ((row, keep) in plan) {
                         Text("Recycle  " + row.path, fontWeight = FontWeight.Bold)
                         Text("Keep  " + keep.path)
-                        Note("Retention  " + row.dest.bin!!.days + " days")
+                        Note(row.dest.bin!!.policy)
                     }
                 }
             }, dismissButton = { TextButton({ confirm = false }) { Text("Cancel") } },

@@ -21,7 +21,21 @@ data class FolderUsage(val free: Long?, val total: Long?, val low: Boolean,
 }
 
 data class BinTotal(val files: Long, val bytes: Long)
-data class BinGrant(val days: Int, val purge: Boolean)
+data class BinGrant(val days: Int, val purge: Boolean, val manualOnly: Boolean = false) {
+    val policy: String get() = if (manualOnly)
+        "Items stay in the bin until restored or permanently deleted."
+    else "Bin items expire after $days days."
+
+    fun dateLabel(seconds: Long, format: (Long) -> String): String = when {
+        seconds == 253402300799L -> "Manual removal only"
+        seconds !in 0L..253402300798L -> "Date unavailable"
+        manualOnly -> "Review after " + format(seconds * 1000L)
+        else -> "Expires " + format(seconds * 1000L)
+    }
+}
+
+internal fun binGrant(row: JSONObject) =
+    BinGrant(row.getInt("days"), row.getBoolean("purge"), row.opt("manual_only") == true)
 
 data class Destination(val id: String, val label: String, val access: NasAccess? = null,
                        val usage: FolderUsage? = null, val bin: BinGrant? = null, val totals: BinTotal? = null) {
@@ -192,7 +206,7 @@ fun destinations(server: JSONObject, checkAccess: Boolean = false): List<Destina
             FolderUsage(storage.optLong("free", -1L).takeIf { it >= 0 },
                 storage.optLong("total", -1L).takeIf { it > 0 }, storage.optBoolean("low"),
                 uploads?.optLong("files") ?: 0L, uploads?.optLong("size") ?: 0L)
-        }, row.optJSONObject("bin")?.let { BinGrant(it.getInt("days"), it.getBoolean("purge")) },
+        }, row.optJSONObject("bin")?.let(::binGrant),
             row.optJSONObject("bin")?.let {
                 val count = it.optLong("files", -1)
                 val size = it.optLong("bytes", -1)
