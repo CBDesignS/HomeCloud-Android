@@ -20,6 +20,33 @@ internal fun timelineGroups(files: List<Entry>, zone: ZoneId = ZoneId.systemDefa
     files.filter { it.kind == "image" || it.kind == "video" }.sortedByDescending { it.modified }
         .groupBy { YearMonth.from(Instant.ofEpochMilli(it.modified).atZone(zone)) }
 
+// Read bounded blocks so a malformed or incomplete response cannot build an
+// arbitrarily long line before the listing limits are checked.
+internal fun indexLines(input: java.io.Reader, job: Job): Sequence<String> = sequence {
+    val block = CharArray(8192)
+    val line = StringBuilder()
+    var units = 0L
+    while (true) {
+        job.ensureActive()
+        val length = input.read(block)
+        if (length < 0) break
+        units += length
+        if (length == 0 || units > 24L * 1024 * 1024)
+            throw PairProblem("Large listing. Choose a smaller folder.")
+        for (i in 0 until length) {
+            val c = block[i]
+            if (c == '\n') {
+                yield(line.toString().removeSuffix("\r"))
+                line.setLength(0)
+            } else {
+                if (line.length >= 16384) throw PairProblem("Large listing. Choose a smaller folder.")
+                line.append(c)
+            }
+        }
+    }
+    if (line.isNotEmpty()) yield(line.toString())
+}
+
 internal fun readMediaIndex(server: JSONObject, id: String, folder: String, job: Job): Page {
     require(validFolder(folder))
     val base = "destination_id=" + encoded(id)
@@ -35,14 +62,9 @@ internal fun readMediaIndex(server: JSONObject, id: String, folder: String, job:
         val seen = HashSet<String>()
         var folderCount: Int? = null
         var bytes = 0L
-        var units = 0L
-        http.inputStream.bufferedReader().use { input ->
-            while (true) {
+        http.inputStream.reader(Charsets.UTF_8).use { input ->
+            for (line in indexLines(input, job)) {
                 job.ensureActive()
-                val line = input.readLine() ?: break
-                units += line.length
-                if (units > 24L * 1024 * 1024 || line.length > 16384)
-                    throw PairProblem("Large listing. Choose a smaller folder.")
                 val row = JSONObject(line)
                 check(folderCount == null)
                 if (row.has("error")) throw PairProblem(if (row.optString("error") == "limit")

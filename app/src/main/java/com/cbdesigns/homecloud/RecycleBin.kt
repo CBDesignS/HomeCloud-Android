@@ -68,7 +68,7 @@ private fun BinConfirmation(title: String, action: String, text: String, permane
 internal fun MoveToBin(client: LibraryClient, dest: Destination, file: Entry, grant: BinGrant,
     cancel: () -> Unit, complete: () -> Unit) {
     BinConfirmation("Move NAS file to bin?", "Move to bin",
-        "${dest.label} / ${file.name}\n\nYour phone copy stays in place. This NAS copy expires in ${grant.days} days. Matching backups will skip it, even after expiry.",
+        "${dest.label} / ${file.name}\n\nYour phone copy stays in place. ${grant.policy} Matching backups will skip this copy.",
         false, cancel, complete) {
         client.binCall(dest.id, "move", JSONObject().put("name", file.name).put("version", file.version)).getString("id")
     }
@@ -191,7 +191,7 @@ internal fun RecycleBin(client: LibraryClient, dest: Destination, grant: BinGran
                     if (!loading && error == null) item {
                         if (view == "bin" && advanced) {
                             Text("$total files · ${size(bytes)}", style = MaterialTheme.typography.titleLarge)
-                            Note("File sizes across permitted folders. Actual space freed may differ. Expired files are cleaned hourly.")
+                            Note("File sizes across permitted folders. Actual space freed may differ. " + grant.policy)
                             if (grant.purge && total > 0) TextButton({ action = "empty" }) {
                                 Text("Empty bin", color = MaterialTheme.colorScheme.error)
                             }
@@ -203,11 +203,11 @@ internal fun RecycleBin(client: LibraryClient, dest: Destination, grant: BinGran
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(14.dp)) {
                                 Text(item.name, style = MaterialTheme.typography.titleMedium)
-                                val date = DateFormat.getDateTimeInstance().format(Date(item.expires * 1000L))
+                                fun date(ms: Long) = DateFormat.getDateTimeInstance().format(Date(ms))
                                 Note(size(item.size) + " · " + when (view) {
-                                    "history" -> item.action + " · " + item.actor + " · " + date
-                                    "exclusions" -> "Removed " + date
-                                    else -> "Expires " + date
+                                    "history" -> item.action + " · " + item.actor + " · " + date(item.expires * 1000L)
+                                    "exclusions" -> "Removed " + date(item.expires * 1000L)
+                                    else -> grant.dateLabel(item.expires, ::date)
                                 })
                                 if (view == "bin") Row(Modifier.horizontalScroll(rememberScrollState())) {
                                     if (advanced) Checkbox(item.id in picked, { on ->
